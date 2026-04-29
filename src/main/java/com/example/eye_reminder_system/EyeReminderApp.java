@@ -65,7 +65,7 @@ public class EyeReminderApp extends Application {
             Image image = Toolkit.getDefaultToolkit().getImage(getClass().getClassLoader().getResource(ICON_PATH));
             trayIcon = new TrayIcon(image);
 
-            StatusMenuController.statusProperty().addListener((observable, oldValue, newValue) -> {
+            StatusMenuController.statusProperty().addListener((_, _, newValue) -> {
                 String formattedTime = StatusMenuController.formatTime(newValue.longValue());
                 trayIcon.setToolTip("VisionGuard - " + formattedTime);
             });
@@ -77,14 +77,14 @@ public class EyeReminderApp extends Application {
             MenuItem enableItem = new MenuItem("Enable");
             PopupMenu disableMenu = new PopupMenu("Disable"); //Disable Menu
 
-            enableItem.addActionListener(e -> {
+            enableItem.addActionListener(_ -> {
                 updateCheckMark(enableItem, true);
                 updateCheckMark(disableMenu, false);
                 remind.resetTimer();
 
             });
             MenuItem oneHourItem = new MenuItem("Disable for 1 hour");
-            oneHourItem.addActionListener(e -> {
+            oneHourItem.addActionListener(_ -> {
                 updateCheckMark(enableItem, false);
                 updateCheckMark(disableMenu, true);
                 remind.addAnHour();
@@ -92,15 +92,14 @@ public class EyeReminderApp extends Application {
             });
             disableMenu.add(oneHourItem);
             MenuItem twoHourItem = new MenuItem("Disable for 2 hours");
-            twoHourItem.addActionListener(e -> {
-                // Your code to handle the 1-hour disable action
+            twoHourItem.addActionListener(_ -> {
                 updateCheckMark(enableItem, false);
                 updateCheckMark(disableMenu, true);
                 remind.addTwoHours();
             });
             disableMenu.add(twoHourItem);
             MenuItem threeHourItem = new MenuItem("Disable for 3 hours");
-            threeHourItem.addActionListener(e -> {
+            threeHourItem.addActionListener(_ -> {
                 // Your code to handle the 1-hour disable action
                 updateCheckMark(enableItem, false);
                 updateCheckMark(disableMenu, true);
@@ -108,7 +107,7 @@ public class EyeReminderApp extends Application {
             });
             disableMenu.add(threeHourItem);
             MenuItem alldayItem = new MenuItem("Disable for rest of day");
-            alldayItem.addActionListener(e -> {
+            alldayItem.addActionListener(_ -> {
                 // Your code to handle the 1-hour disable action
                 updateCheckMark(enableItem, false);
                 updateCheckMark(disableMenu, true);
@@ -120,7 +119,7 @@ public class EyeReminderApp extends Application {
             MenuItem exitItem = new MenuItem("Exit Program");  // Exit program menu item
 
             // Add action listeners to the AWT menu items
-            aboutItem.addActionListener(e -> {
+            aboutItem.addActionListener(_ -> {
                 Platform.runLater(() -> {
                     About window = new About();
                     window.show();
@@ -128,7 +127,7 @@ public class EyeReminderApp extends Application {
             });
 
             // Add action listeners to the AWT EXIT
-            exitItem.addActionListener(e -> {
+            exitItem.addActionListener(_ -> {
                 Platform.runLater(() -> {
                     System.exit(0);
                 });

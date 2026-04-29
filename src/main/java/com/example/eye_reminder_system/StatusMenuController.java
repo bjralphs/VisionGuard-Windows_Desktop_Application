@@ -2,8 +2,6 @@ package com.example.eye_reminder_system;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.SimpleLongProperty;
-import javafx.beans.value.ChangeListener;
-import javafx.beans.value.ObservableValue;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
@@ -73,18 +71,13 @@ public class StatusMenuController {
         try {
             isChecked = silentNotificationsCheckBox.isSelected(); // Get initial value
         }
-        catch(NullPointerException e){
+        catch (NullPointerException _) {
             isChecked = false;
         }
 
-        silentNotificationsCheckBox.selectedProperty().addListener(new ChangeListener<Boolean>() {
-            @Override
-            public void changed(ObservableValue<? extends Boolean> observable, Boolean oldValue, Boolean newValue) {
-                isChecked = newValue;
-                // Optional: You can also print the value for debugging
-                // System.out.println("Checkbox is " + (isChecked ? "checked" : "unchecked"));
-                saveStateToFile();
-            }
+        silentNotificationsCheckBox.selectedProperty().addListener((_, _, newValue) -> {
+            isChecked = newValue;
+            saveStateToFile();
         });
 
         timeText.textProperty().bind(Bindings.createStringBinding(() ->
@@ -114,38 +107,31 @@ public class StatusMenuController {
         updateTextColorBasedOnStatus();
     }
     private void updateTextColorBasedOnStatus() { //Set to run after updateStatusText
-        if ("Active".equalsIgnoreCase(toggleText.getText())) {
-            toggleText.setFill(Color.GREEN);
-        } else if ("Paused".equalsIgnoreCase(toggleText.getText())) {
-            toggleText.setFill(Color.RED);
-        } else {
-            toggleText.setFill(Color.BLACK);  // Default color or any other color you want.
-        }
+        toggleText.setFill(switch (toggleText.getText().toLowerCase()) {
+            case "active" -> Color.GREEN;
+            case "paused" -> Color.RED;
+            default -> Color.BLACK;
+        });
     }
 
     public static String formatTime(long millis) {
         long totalSeconds = millis / 1000;
         long hours = totalSeconds / 3600;
-        long remainingSeconds = totalSeconds % 3600;
-        long minutes = remainingSeconds / 60;
-        long seconds = remainingSeconds % 60;
+        long minutes = (totalSeconds % 3600) / 60;
+        long seconds = totalSeconds % 60;
 
-        StringBuilder formattedTime = new StringBuilder();
-        if (hours > 0) {
-            formattedTime.append(hours).append(" hours ");
-        }
-        if (hours > 0 || minutes > 0) {
-            formattedTime.append(minutes).append(" minutes ");
-        }
-        formattedTime.append(seconds).append(" seconds");
+        var sb = new StringBuilder();
+        if (hours > 0)              sb.append(hours).append(" hours ");
+        if (hours > 0 || minutes > 0) sb.append(minutes).append(" minutes ");
+        sb.append(seconds).append(" seconds");
 
-        return formattedTime.toString().trim();
+        return sb.toString().trim();
     }
 
 
     private void saveStateToFile() {
-        ArrayList<String> lines = new ArrayList<>();
-        File file = new File("config.txt");
+        var lines = new ArrayList<String>();
+        var file = new File("config.txt");
 
         // Read all lines from the file
         if (file.exists()) {
