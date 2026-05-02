@@ -11,3 +11,8 @@
 
 * Icon found at https://www.iconfinder.com/
 * Mp3 found at https://notificationsounds.com/
+
+
+cd "d:\Dev\OLD DEV\VisionGuard\VisionGuard-Windows_Desktop_Application"
+$env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-25.0.2.10-hotspot"
+.\mvnw.cmd clean javafx:run

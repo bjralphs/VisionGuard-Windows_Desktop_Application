@@ -38,3 +38,4 @@ build/
 .DS_Store
 # Project exclude paths
 /out/
+PRD.md

@@ -1,0 +1,107 @@
+package com.example.eye_reminder_system;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@Tag("focus")
+class FocusSessionTest {
+
+    @BeforeEach
+    void resetCounter() {
+        // Reset static daily counter before each test
+        FocusSession.setBlocksCompleted(0, java.time.LocalDate.now().toString());
+    }
+
+    // ── formatRemaining() ─────────────────────────────────────────────────────
+
+    @Test
+    void formatRemaining_idle_returnsIdle() {
+        assertEquals("Idle", FocusSession.formatRemaining(FocusSession.State.IDLE, 0));
+    }
+
+    @Test
+    void formatRemaining_idle_ignoresSeconds() {
+        assertEquals("Idle", FocusSession.formatRemaining(FocusSession.State.IDLE, 9999));
+    }
+
+    @Test
+    void formatRemaining_work_formatsMinutesAndSeconds() {
+        assertEquals("Work: 24:45 remaining",
+                FocusSession.formatRemaining(FocusSession.State.WORK, 24 * 60 + 45));
+    }
+
+    @Test
+    void formatRemaining_break_formatsMinutesAndSeconds() {
+        assertEquals("Break: 4:59 remaining",
+                FocusSession.formatRemaining(FocusSession.State.BREAK, 4 * 60 + 59));
+    }
+
+    @Test
+    void formatRemaining_work_zero_seconds() {
+        assertEquals("Work: 0:00 remaining",
+                FocusSession.formatRemaining(FocusSession.State.WORK, 0));
+    }
+
+    @Test
+    void formatRemaining_work_exactMinute() {
+        assertEquals("Work: 25:00 remaining",
+                FocusSession.formatRemaining(FocusSession.State.WORK, 25 * 60));
+    }
+
+    // ── resetCountIfNewDay() ──────────────────────────────────────────────────
+
+    @Test
+    void resetCountIfNewDay_sameDay_doesNotReset() {
+        FocusSession.setBlocksCompleted(3, java.time.LocalDate.now().toString());
+        FocusSession.resetCountIfNewDay();
+        assertEquals(3, FocusSession.getBlocksCompleted());
+    }
+
+    @Test
+    void resetCountIfNewDay_pastDate_resetsCount() {
+        FocusSession.setBlocksCompleted(5, "2000-01-01"); // old date
+        FocusSession.resetCountIfNewDay();
+        assertEquals(0, FocusSession.getBlocksCompleted());
+    }
+
+    @Test
+    void resetCountIfNewDay_emptyDate_resetsCount() {
+        FocusSession.setBlocksCompleted(2, "");
+        FocusSession.resetCountIfNewDay();
+        assertEquals(0, FocusSession.getBlocksCompleted());
+    }
+
+    // ── Accessor defaults ─────────────────────────────────────────────────────
+
+    @Test
+    void newSession_defaultState_isIdle() {
+        FocusSession fs = new FocusSession();
+        assertEquals(FocusSession.State.IDLE, fs.getState());
+    }
+
+    @Test
+    void newSession_defaultIsNotActive() {
+        assertFalse(new FocusSession().isActive());
+    }
+
+    @Test
+    void setWorkMinutes_clampedToRange() {
+        FocusSession fs = new FocusSession();
+        fs.setWorkMinutes(0);
+        assertEquals(1, fs.getWorkMinutes(), "Should clamp to minimum 1");
+        fs.setWorkMinutes(999);
+        assertEquals(90, fs.getWorkMinutes(), "Should clamp to maximum 90");
+    }
+
+    @Test
+    void setBreakMinutes_clampedToRange() {
+        FocusSession fs = new FocusSession();
+        fs.setBreakMinutes(0);
+        assertEquals(1, fs.getBreakMinutes(), "Should clamp to minimum 1");
+        fs.setBreakMinutes(999);
+        assertEquals(30, fs.getBreakMinutes(), "Should clamp to maximum 30");
+    }
+}
