@@ -1,12 +1,16 @@
 package com.example.eye_reminder_system;
 
+import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
 import javafx.scene.image.Image;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 import javafx.geometry.Rectangle2D;
 import javafx.stage.Screen;
 import java.io.IOException;
+import java.net.URL;
 import java.util.Objects;
 
 public class StatusMenu {
@@ -14,10 +18,6 @@ public class StatusMenu {
     private static final String FXML_PATH = "StatusMenu.fxml";
     private static final String WINDOW_TITLE = "VisionGuard - Protect Your Sight";
     private static final String ICON_PATH = "/icon-16.png";
-    private static final double WINDOW_WIDTH = 620;
-    private static final double WINDOW_HEIGHT = 400;
-    private static final double WINDOW_OFFSET_X = 700;
-    private static final double WINDOW_OFFSET_Y = 500;
 
     private Stage statusStage;
     private static StatusMenu instance; // Singleton instance
@@ -37,9 +37,22 @@ public class StatusMenu {
         try {
             // Load the FXML
             FXMLLoader loader = new FXMLLoader(getClass().getResource(FXML_PATH));
-            Scene scene = new Scene(loader.load(), WINDOW_WIDTH, WINDOW_HEIGHT);
+            Scene scene = new Scene(loader.load());
+            StatusMenuController controller = loader.getController();
+
+            // Glass: transparent scene fill so Mica/Acrylic DWM backdrop is visible
+            scene.setFill(Color.TRANSPARENT);
+
+            // Apply theme stylesheet
+            URL cssUrl = getClass().getResource("dark.css");
+            if (cssUrl != null)
+                scene.getStylesheets().add(cssUrl.toExternalForm());
+            if (DarkModeDetector.isDarkMode())
+                scene.getRoot().getStyleClass().add("dark-mode");
 
             statusStage = new Stage();
+            // Undecorated removes OS chrome; our custom header provides drag + close
+            statusStage.initStyle(StageStyle.UNDECORATED);
             statusStage.setTitle(WINDOW_TITLE);
             statusStage.setScene(scene);
             statusStage.setResizable(false);
@@ -48,12 +61,17 @@ public class StatusMenu {
             Image customIcon = new Image(Objects.requireNonNull(getClass().getResourceAsStream(ICON_PATH)));
             statusStage.getIcons().add(customIcon);
 
-            statusStage.setAlwaysOnTop(true);  // Make sure the window is always on top
-            statusStage.toFront();             // Bring the window to the front
+            statusStage.setAlwaysOnTop(true);
+            statusStage.toFront();
 
-
-            // Position window to bottom right
-            positionWindowBottomRight();
+            // Refresh status and apply Mica each time the window becomes visible
+            statusStage.showingProperty().addListener((_, _, showing) -> {
+                if (showing) {
+                    controller.refreshStatus();
+                    // Apply DWM Mica on the next FX pulse (HWND must be realized first)
+                    Platform.runLater(() -> DwmBackdrop.apply(statusStage));
+                }
+            });
 
         } catch (IOException e) {
             System.err.println("Error initializing the StatusMenu window: " + e.getMessage());
@@ -62,9 +80,12 @@ public class StatusMenu {
     }
 
     private void positionWindowBottomRight() {
-        Rectangle2D screenBounds = Screen.getPrimary().getVisualBounds();
-        statusStage.setX(screenBounds.getMaxX() - WINDOW_OFFSET_X);
-        statusStage.setY(screenBounds.getMaxY() - WINDOW_OFFSET_Y);
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        // Place window at bottom-right, but never allow it to extend off-screen
+        double x = Math.max(screen.getMinX(), screen.getMaxX() - statusStage.getWidth() - 20);
+        double y = Math.max(screen.getMinY(), screen.getMaxY() - statusStage.getHeight() - 20);
+        statusStage.setX(x);
+        statusStage.setY(y);
     }
 
     public void show() {
@@ -73,8 +94,9 @@ public class StatusMenu {
                 // Bring the existing window to front if it's already open
                 statusStage.toFront();
             } else {
-                // Otherwise, show the window
+                // Show then position — stage dimensions are only reliable post-show
                 statusStage.show();
+                positionWindowBottomRight();
             }
         }
     }

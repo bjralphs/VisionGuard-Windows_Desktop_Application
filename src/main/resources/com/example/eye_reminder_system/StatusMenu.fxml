@@ -2,70 +2,645 @@
 
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Hyperlink?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.MenuButton?>
+<?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.Slider?>
+<?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.image.Image?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.AnchorPane?>
-<?import javafx.scene.shape.Line?>
-<?import javafx.scene.shape.Rectangle?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 <?import javafx.scene.text.Text?>
+<?import com.example.eye_reminder_system.ToggleSwitch?>
+<?import com.example.eye_reminder_system.TodaySummaryWidget?>
 
-<AnchorPane prefHeight="410.0" prefWidth="593.0" xmlns="http://javafx.com/javafx/20.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.example.eye_reminder_system.StatusMenuController">
+<AnchorPane prefHeight="660.0" prefWidth="820.0"
+            xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.example.eye_reminder_system.StatusMenuController">
    <children>
-      <Rectangle arcHeight="5.0" arcWidth="5.0" fill="#e7eef5" height="410.0" layoutX="-34.0" stroke="BLACK" strokeType="INSIDE" width="660.0" />
-      <Line endX="284.0" layoutX="130.0" layoutY="84.0" startX="-100.0" />
-      <Text layoutX="30.0" layoutY="69.0" strokeType="OUTSIDE" strokeWidth="0.0" text="Status:">
-         <font>
-            <Font size="18.0" />
-         </font>
-      </Text>
-      <Text fx:id="toggleText" layoutX="92.0" layoutY="70.0" strokeType="OUTSIDE" strokeWidth="0.0" text="Text" wrappingWidth="75.13671875">
-         <font>
-            <Font size="18.0" />
-         </font></Text>
-      <Rectangle arcHeight="5.0" arcWidth="5.0" fill="#aed8ff" height="410.0" layoutX="456.0" stroke="BLACK" strokeType="INSIDE" width="169.0" />
-      <ImageView cache="true" fitHeight="119.0" fitWidth="104.0" layoutX="488.0" layoutY="22.0" pickOnBounds="true" preserveRatio="true">
-         <image>
-            <Image url="@icon-80.png" />
-         </image>
-      </ImageView>
-      <Text fill="WHITE" layoutX="489.0" layoutY="144.0" strokeType="OUTSIDE" strokeWidth="0.0" text="VisionGuard" wrappingWidth="104.0">
-         <font>
-            <Font name="System Bold" size="18.0" />
-         </font>
-      </Text>
-      <Text fill="WHITE" layoutX="527.0" layoutY="164.0" strokeType="OUTSIDE" strokeWidth="0.0" text="v1.0">
-         <font>
-            <Font name="System Bold" size="14.0" />
-         </font>
-      </Text>
-      <Hyperlink fx:id="githubLink" ellipsisString="https://github.com/bjralphs/VisionGuard_Windows.Desktop.Application" layoutX="517.0" layoutY="357.0" onAction="#openLink" text="github" underline="true" visited="true">
-         <font>
-            <Font name="System Bold" size="12.0" />
-         </font>
-         <tooltip>
-            <Tooltip showDelay="500ms" showDuration="3s" text="Visit Source Code" />
-         </tooltip>
-      </Hyperlink>
-      <CheckBox fx:id="silentNotificationsCheckBox" layoutX="56.0" layoutY="140.0" mnemonicParsing="false" text="Deliver Silent Notifications">
-         <tooltip>
-            <Tooltip showDelay="500ms" showDuration="3s" text="Disable Sound from Notifications" />
-         </tooltip></CheckBox>
-      <Button layoutX="331.0" layoutY="356.0" mnemonicParsing="false" text="End Program" onAction="#terminateProgram">
-         <tooltip>
-            <Tooltip showDelay="500ms" showDuration="3s" text="Terminate Program" />
-         </tooltip></Button>
-      <Text layoutX="45.0" layoutY="128.0" strokeType="OUTSIDE" strokeWidth="0.0" text="Time until next notification:">
-         <font>
-            <Font size="14.0" />
-         </font>
-      </Text>
-      <Text fx:id="timeText" layoutX="216.0" layoutY="127.0" strokeType="OUTSIDE" strokeWidth="0.0" text="Text" wrappingWidth="229.4873046875">
-         <font>
-            <Font size="14.0" />
-         </font>
-      </Text>
+
+      <!-- TOP HEADER BAR (drag region for the undecorated window) -->
+      <HBox layoutX="0.0" layoutY="0.0" prefWidth="820.0" prefHeight="48.0"
+            alignment="CENTER_LEFT" spacing="8.0"
+            styleClass="header-bar"
+            onMousePressed="#headerMousePressed" onMouseDragged="#headerMouseDragged"
+            style="-fx-padding: 6 10 6 12;">
+         <ImageView cache="true" fitHeight="30.0" fitWidth="30.0"
+                    pickOnBounds="true" preserveRatio="true">
+            <image><Image url="@icon-80.png" /></image>
+         </ImageView>
+         <Label text="VisionGuard" styleClass="app-title" />
+         <Label fx:id="headerVersionLabel" text="v1.0" styleClass="header-version" />
+
+         <!-- Spacer -->
+         <HBox HBox.hgrow="ALWAYS" />
+
+         <!-- Status area: dot + "Active" + separator + "Next break in X min" -->
+         <HBox alignment="CENTER_LEFT" spacing="6.0">
+            <Pane fx:id="statusDotPane" styleClass="status-dot" />
+            <Text fx:id="toggleText" accessibleText="Reminder status"
+                  strokeType="OUTSIDE" strokeWidth="0.0"
+                  text="Active" style="-fx-font-size: 13; -fx-fill: #00D4FF;">
+            </Text>
+            <Label styleClass="status-next-label" text="·" />
+            <Label styleClass="status-next-label" text="Next break in" />
+            <Text fx:id="timeText" accessibleText="Time until next reminder"
+                  strokeType="OUTSIDE" strokeWidth="0.0" text="--"
+                  styleClass="status-next-time" wrappingWidth="140.0">
+            </Text>
+         </HBox>
+
+         <!-- Spacer -->
+         <HBox HBox.hgrow="ALWAYS" />
+
+         <Hyperlink fx:id="githubLink"
+                    ellipsisString="https://github.com/bjralphs/VisionGuard_Windows.Desktop.Application"
+                    onAction="#openLink" text="github" underline="true" visited="true"
+                    style="-fx-font-size: 11;">
+            <tooltip><Tooltip showDelay="500ms" showDuration="3s" text="Visit Source Code" /></tooltip>
+         </Hyperlink>
+         <Button accessibleText="Hide window" mnemonicParsing="false"
+                 onAction="#hideWindow" text="&#8722;"
+                 styleClass="header-btn">
+            <tooltip><Tooltip showDelay="300ms" showDuration="2s" text="Hide to tray" /></tooltip>
+         </Button>
+         <Button accessibleText="End Program" mnemonicParsing="false"
+                 onAction="#terminateProgram" text="&#x2715;"
+                 styleClass="header-close-btn">
+            <tooltip><Tooltip showDelay="300ms" showDuration="2s" text="Quit VisionGuard" /></tooltip>
+         </Button>
+      </HBox>
+
+      <!-- BODY: SIDEBAR + CONTENT AREA -->
+      <BorderPane layoutX="0.0" layoutY="52.0" prefHeight="608.0" prefWidth="820.0">
+
+         <!-- LEFT SIDEBAR -->
+         <left>
+            <VBox fx:id="sidebarVBox" prefWidth="180.0" prefHeight="608.0" spacing="2.0"
+                  style="-fx-background-color: rgba(14,22,34,0.90); -fx-padding: 14 8 12 8;">
+               <Label text="SECTIONS"
+                      styleClass="sidebar-section-label" />
+               <Button fx:id="navEyeBreak" text="&#128065;  Eye Break"
+                       onAction="#navToEyeBreak" maxWidth="Infinity"
+                       mnemonicParsing="false"
+                       accessibleText="Navigate to Eye Break section"
+                       styleClass="nav-btn" />
+               <Button fx:id="navStandUp" text="&#129463;  Stand-Up"
+                       onAction="#navToStandUp" maxWidth="Infinity"
+                       mnemonicParsing="false"
+                       accessibleText="Navigate to Stand-Up section"
+                       styleClass="nav-btn" />
+               <Button fx:id="navBedtime" text="&#127769;  Bedtime"
+                       onAction="#navToBedtime" maxWidth="Infinity"
+                       mnemonicParsing="false"
+                       accessibleText="Navigate to Bedtime section"
+                       styleClass="nav-btn" />
+               <Button fx:id="navScreenDimmer" text="&#127763;  Screen Dimmer"
+                       onAction="#navToScreenDimmer" maxWidth="Infinity"
+                       mnemonicParsing="false"
+                       accessibleText="Navigate to Screen Dimmer section"
+                       styleClass="nav-btn" />
+               <Button fx:id="navFocusMode" text="&#9203;  Focus Mode"
+                       onAction="#navToFocusMode" maxWidth="Infinity"
+                       mnemonicParsing="false"
+                       accessibleText="Navigate to Focus Mode section"
+                       styleClass="nav-btn" />
+               <Button fx:id="navAppSettings" text="&#9881;  App Settings"
+                       onAction="#navToAppSettings" maxWidth="Infinity"
+                       mnemonicParsing="false"
+                       accessibleText="Navigate to App Settings section"
+                       styleClass="nav-btn" />
+               <!-- Spacer -->
+               <Pane VBox.vgrow="ALWAYS" />
+               <TodaySummaryWidget fx:id="todaySummaryWidget" styleClass="summary-widget" />
+               <Separator />
+               <Label text="VisionGuard v1.0"
+                      styleClass="sidebar-footer-label" />
+            </VBox>
+         </left>
+
+         <!-- CONTENT CARDS (StackPane — one visible at a time) -->
+         <center>
+            <StackPane fx:id="contentStack">
+
+               <!-- ═══ EYE BREAK CARD ════════════════════════════════════════ -->
+               <ScrollPane fx:id="eyeBreakCard" fitToWidth="true" hbarPolicy="NEVER"
+                           style="-fx-background-color: transparent; -fx-background: transparent;">
+                  <content>
+                     <VBox style="-fx-background-color: transparent; -fx-padding: 16;">
+                        <VBox spacing="18.0" styleClass="card" style="-fx-padding: 20 24 20 24;">
+
+                        <!-- Card header row: title + status pill -->
+                        <HBox alignment="CENTER_LEFT" spacing="12.0">
+                           <Label text="Eye Break" styleClass="section-title" />
+                           <Label fx:id="eyeBreakStatusPill" text="Active" styleClass="status-pill" />
+                        </HBox>
+                        <Separator />
+
+                        <!-- Group 1: Silent notifications toggle + helper -->
+                        <VBox spacing="4.0">
+                           <ToggleSwitch fx:id="silentNotificationsCheckBox"
+                                         accessibleText="Deliver silent notifications, disables sound"
+                                         text="Deliver Silent Notifications" />
+                           <Label styleClass="hint-text"
+                                  text="Get notified without sound or interruptions."
+                                  style="-fx-padding: 0 0 0 4;" />
+                        </VBox>
+
+                        <!-- Group 2: Notification sound -->
+                        <VBox spacing="6.0">
+                           <Label text="Notification sound" />
+                           <HBox spacing="6.0" alignment="CENTER_LEFT">
+                              <TextField fx:id="soundPathField"
+                                         accessibleText="Path to custom notification sound file"
+                                         editable="false" prefWidth="140.0"
+                                         promptText="Default (bundled)" />
+                              <MenuButton text="&#x22EF;" styleClass="ghost-btn"
+                                          accessibleText="Sound options">
+                                 <items>
+                                    <MenuItem text="Browse…" onAction="#handleChooseSound" />
+                                    <MenuItem text="Preview" onAction="#handlePreviewSound" />
+                                    <MenuItem text="Reset to default" onAction="#handleClearSound" />
+                                 </items>
+                              </MenuButton>
+                           </HBox>
+                        </VBox>
+
+                        <!-- Group 3: Reminder interval -->
+                        <VBox spacing="6.0">
+                           <Label text="Reminder interval" />
+                           <HBox spacing="6.0" alignment="CENTER_LEFT">
+                              <Spinner fx:id="intervalSpinner"
+                                       accessibleText="Reminder interval in minutes"
+                                       prefWidth="82.0" />
+                              <Label text="min" />
+                           </HBox>
+                           <Label styleClass="hint-text"
+                                  text="Follows the 20-20-20 rule (default: every 20 min)."
+                                  style="-fx-padding: 0 0 0 2;" />
+                        </VBox>
+
+                        <!-- Group 4: Snooze -->
+                        <VBox spacing="6.0">
+                           <Label text="Snooze for" />
+                           <HBox spacing="6.0" alignment="CENTER_LEFT">
+                              <TextField fx:id="customSnoozeField"
+                                         accessibleText="Custom snooze duration in minutes"
+                                         prefWidth="72.0" promptText="0" />
+                              <Label text="min" />
+                              <Button accessibleText="Apply custom snooze"
+                                      mnemonicParsing="false"
+                                      onAction="#handleCustomSnooze" text="Snooze" />
+                           </HBox>
+                           <Label styleClass="hint-text"
+                                  text="Delay the next reminder by this many minutes."
+                                  style="-fx-padding: 0 0 0 2;" />
+                        </VBox>
+
+                        <!-- Group 5: Work hours gate -->
+                        <VBox spacing="6.0">
+                           <ToggleSwitch fx:id="workHoursEnabledCheckBox"
+                                         text="Work hours only"
+                                         accessibleText="Only send reminders during work hours" />
+                           <HBox spacing="8.0" alignment="CENTER_LEFT" style="-fx-padding: 0 0 0 4;">
+                              <Label text="From" />
+                              <TextField fx:id="workHoursStartField" prefWidth="58.0"
+                                         promptText="09:00"
+                                         accessibleText="Work hours start time (HH:mm)" />
+                              <Label text="to" />
+                              <TextField fx:id="workHoursEndField" prefWidth="58.0"
+                                         promptText="18:00"
+                                         accessibleText="Work hours end time (HH:mm)" />
+                           </HBox>
+                           <Label styleClass="hint-text"
+                                  text="Suppress reminders and reset the countdown outside these hours."
+                                  style="-fx-padding: 0 0 0 4;" />
+                        </VBox>
+
+                        <!-- Group 6: Manual reset -->
+                        <Button text="I just rested \u21BA"
+                                accessibleText="Reset countdown — I just took a break"
+                                onAction="#handleResetTimer"
+                                maxWidth="Infinity" styleClass="ghost-btn" />
+
+                        <!-- Group 7: Stat row with badge -->
+                        <HBox spacing="8.0" alignment="CENTER_LEFT">
+                           <Label text="Reminders today" />
+                           <Label fx:id="reminderCountText"
+                                  accessibleText="Reminder count today"
+                                  styleClass="count-badge" text="0" />
+                        </HBox>
+
+                        </VBox>
+                     </VBox>
+                  </content>
+               </ScrollPane>
+
+               <!-- ═══ STAND-UP CARD ════════════════════════════════════════ -->
+               <ScrollPane fx:id="standUpCard" fitToWidth="true" hbarPolicy="NEVER"
+                           visible="false"
+                           style="-fx-background-color: transparent; -fx-background: transparent;">
+                  <content>
+                     <VBox style="-fx-background-color: transparent; -fx-padding: 16;">
+                        <VBox spacing="18.0" styleClass="card" style="-fx-padding: 20 24 20 24;">
+
+                        <!-- Card header -->
+                        <Label text="Stand-Up Reminders" styleClass="section-title" />
+                        <Separator />
+
+                        <!-- Enable toggle + helper -->
+                        <VBox spacing="4.0">
+                           <ToggleSwitch fx:id="standUpEnabledCheckBox"
+                                         accessibleText="Enable stand-up and movement reminders"
+                                         text="Enable stand-up reminders" />
+                           <Label styleClass="hint-text"
+                                  text="Reminds you to stand and move regularly."
+                                  style="-fx-padding: 0 0 0 4;" />
+                        </VBox>
+
+                        <!-- Interval -->
+                        <VBox spacing="6.0">
+                           <Label text="Stand-up interval" />
+                           <HBox spacing="6.0" alignment="CENTER_LEFT">
+                              <Spinner fx:id="standUpIntervalSpinner"
+                                       accessibleText="Stand-up reminder interval in minutes"
+                                       prefWidth="82.0" />
+                              <Label text="min" />
+                           </HBox>
+                        </VBox>
+
+                        <!-- Sound row -->
+                        <VBox spacing="6.0">
+                           <Label text="Stand-up sound" />
+                           <HBox spacing="6.0" alignment="CENTER_LEFT">
+                              <TextField fx:id="standUpSoundPathField"
+                                         accessibleText="Path to custom stand-up reminder sound"
+                                         editable="false" prefWidth="140.0"
+                                         promptText="Default (bundled)" />
+                              <MenuButton text="&#x22EF;" styleClass="ghost-btn"
+                                          accessibleText="Stand-up sound options">
+                                 <items>
+                                    <MenuItem text="Browse…" onAction="#handleChooseStandUpSound" />
+                                    <MenuItem text="Preview" onAction="#handlePreviewStandUpSound" />
+                                    <MenuItem text="Reset to default" onAction="#handleClearStandUpSound" />
+                                 </items>
+                              </MenuButton>
+                           </HBox>
+                        </VBox>
+
+                        <!-- Stat row with badge -->
+                        <HBox spacing="8.0" alignment="CENTER_LEFT">
+                           <Label text="Stand-ups today" />
+                           <Label fx:id="standUpCountText"
+                                  accessibleText="Stand-up reminder count today"
+                                  styleClass="count-badge" text="0" />
+                        </HBox>
+
+                        </VBox>
+                     </VBox>
+                  </content>
+               </ScrollPane>
+
+               <!-- ═══ BEDTIME CARD ══════════════════════════════════════════ -->
+               <ScrollPane fx:id="bedtimeCard" fitToWidth="true" hbarPolicy="NEVER"
+                           visible="false"
+                           style="-fx-background-color: transparent; -fx-background: transparent;">
+                  <content>
+                     <VBox style="-fx-background-color: transparent; -fx-padding: 16;">
+                        <VBox spacing="18.0" styleClass="card" style="-fx-padding: 20 24 20 24;">
+                        <Label text="Bedtime Reminder" styleClass="section-title" />
+                        <Separator />
+
+                        <!-- Enable toggle + helper -->
+                        <VBox spacing="4.0">
+                           <ToggleSwitch fx:id="bedtimeEnabledCheckBox"
+                                         accessibleText="Enable bedtime reminder 30 minutes before bedtime"
+                                         text="Enable bedtime reminder" />
+                           <Label styleClass="hint-text"
+                                  text="Reminds you 30 minutes before your set bedtime."
+                                  style="-fx-padding: 0 0 0 4;" />
+                        </VBox>
+
+                        <!-- Bedtime time input -->
+                        <VBox spacing="6.0">
+                           <Label text="Bedtime (HH:mm)" />
+                           <TextField fx:id="bedtimeField"
+                                      accessibleText="Bedtime in HH:mm 24-hour format"
+                                      prefWidth="90.0" promptText="22:30">
+                              <tooltip><Tooltip showDelay="500ms"
+                                               text="24-hour time, e.g. 22:30 for 10:30 PM" /></tooltip>
+                           </TextField>
+                           <Label styleClass="hint-text"
+                                  text="Notification fires 30 minutes before this time."
+                                  style="-fx-padding: 0 0 0 2;" />
+                        </VBox>
+
+                        </VBox>
+                     </VBox>
+                  </content>
+               </ScrollPane>
+
+               <!-- ═══ SCREEN DIMMER CARD ═══════════════════════════════════ -->
+               <ScrollPane fx:id="screenDimmerCard" fitToWidth="true" hbarPolicy="NEVER"
+                           visible="false"
+                           style="-fx-background-color: transparent; -fx-background: transparent;">
+                  <content>
+                     <VBox style="-fx-background-color: transparent; -fx-padding: 16;">
+                        <VBox spacing="12.0" styleClass="card" style="-fx-padding: 20 24 20 24;">
+                        <Label text="Screen Dimmer" styleClass="section-title" />
+                        <Separator />
+                        <ToggleSwitch fx:id="dimmerEnabledCheckBox"
+                                      accessibleText="Enable adaptive screen dimmer"
+                                      text="Enable Screen Dimmer" />
+                        <ComboBox fx:id="presetComboBox"
+                                  accessibleText="Screen dimmer preset"
+                                  prefWidth="180.0">
+                           <tooltip><Tooltip showDelay="500ms"
+                                            text="Choose a built-in preset or adjust sliders manually for Custom" /></tooltip>
+                        </ComboBox>
+                        <GridPane hgap="8.0" vgap="8.0">
+                           <columnConstraints>
+                              <ColumnConstraints minWidth="130.0" prefWidth="130.0" halignment="RIGHT" />
+                              <ColumnConstraints hgrow="ALWAYS" />
+                           </columnConstraints>
+                           <Label text="Brightness:"
+                                  GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                           <Slider fx:id="brightnessSlider"
+                                   accessibleText="Screen brightness (100=full, 0=darkest)"
+                                   max="100" min="0" prefWidth="400.0"
+                                   showTickMarks="true" majorTickUnit="25" value="100"
+                                   GridPane.columnIndex="1" GridPane.rowIndex="0">
+                              <tooltip><Tooltip showDelay="500ms"
+                                               text="100 = no dimming; 0 = maximum dim" /></tooltip>
+                           </Slider>
+                           <Label text="Warmth:"
+                                  GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                           <Slider fx:id="warmthSlider"
+                                   accessibleText="Amber warmth of the overlay (0=neutral, 100=maximum)"
+                                   max="100" min="0" prefWidth="400.0"
+                                   showTickMarks="true" majorTickUnit="25" value="30"
+                                   GridPane.columnIndex="1" GridPane.rowIndex="1">
+                              <tooltip><Tooltip showDelay="500ms"
+                                               text="0 = neutral dim; 100 = deep amber (night-mode)" /></tooltip>
+                           </Slider>
+                           <Label text="Schedule (HH:mm):"
+                                  GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                           <HBox spacing="12.0" alignment="CENTER_LEFT"
+                                 GridPane.columnIndex="1" GridPane.rowIndex="2">
+                              <VBox spacing="2.0">
+                                 <TextField fx:id="dimmerSunriseField"
+                                            accessibleText="Sunrise time (start of Day phase)"
+                                            prefWidth="70.0" promptText="06:00">
+                                    <tooltip><Tooltip showDelay="500ms"
+                                                     text="Start of Day phase (full brightness)" /></tooltip>
+                                 </TextField>
+                                 <Label text="Sunrise" styleClass="hint-text" />
+                              </VBox>
+                              <VBox spacing="2.0">
+                                 <TextField fx:id="dimmerSunsetField"
+                                            accessibleText="Sunset time (start of Evening phase)"
+                                            prefWidth="70.0" promptText="20:00">
+                                    <tooltip><Tooltip showDelay="500ms"
+                                                     text="Start of Evening phase (slight warm dim)" /></tooltip>
+                                 </TextField>
+                                 <Label text="Sunset" styleClass="hint-text" />
+                              </VBox>
+                              <VBox spacing="2.0">
+                                 <TextField fx:id="dimmerNightStartField"
+                                            accessibleText="Night start time (maximum warm dim)"
+                                            prefWidth="70.0" promptText="22:00">
+                                    <tooltip><Tooltip showDelay="500ms"
+                                                     text="Start of Night phase (maximum amber dim)" /></tooltip>
+                                 </TextField>
+                                 <Label text="Night" styleClass="hint-text" />
+                              </VBox>
+                           </HBox>
+                           <Label text="Transition:"
+                                  GridPane.columnIndex="0" GridPane.rowIndex="3" />
+                           <ComboBox fx:id="transitionSpeedComboBox"
+                                     accessibleText="Overlay transition speed"
+                                     prefWidth="180.0"
+                                     GridPane.columnIndex="1" GridPane.rowIndex="3">
+                              <tooltip><Tooltip showDelay="500ms"
+                                               text="How quickly the overlay colour transitions between phases" /></tooltip>
+                           </ComboBox>
+                        </GridPane>
+                        <CheckBox fx:id="dimmerHotkeysCheckBox"
+                                  accessibleText="Enable global keyboard shortcuts for the screen dimmer"
+                                  mnemonicParsing="false"
+                                  text="Enable hotkeys  (Alt+PgUp/Dn  Alt+Shift+PgUp/Dn  Alt+End)">
+                           <tooltip><Tooltip showDelay="500ms"
+                                            text="Alt+PgUp/PgDn: brightness - Alt+Shift+PgUp/Dn: warmth - Alt+End: toggle on/off" /></tooltip>
+                        </CheckBox>
+                        <CheckBox fx:id="dimmerSoftwareCursorCheckBox"
+                                  accessibleText="Force software cursor over overlay to fix white-cursor rendering"
+                                  mnemonicParsing="false"
+                                  text="Fix white cursor on overlay">
+                           <tooltip><Tooltip showDelay="500ms"
+                                            text="Forces a software cursor over the dimmer overlay so the pointer stays visible" /></tooltip>
+                        </CheckBox>
+                        <CheckBox fx:id="dimmerDisableFullscreenCheckBox"
+                                  accessibleText="Automatically pause the screen dimmer when a fullscreen app is running"
+                                  mnemonicParsing="false"
+                                  text="Disable when fullscreen">
+                           <tooltip><Tooltip showDelay="500ms"
+                                            text="Pauses the dimmer overlay while any fullscreen app (e.g. games, video) is in the foreground" /></tooltip>
+                        </CheckBox>
+                        <Label text="App Exemptions" styleClass="section-title" />
+                        <HBox spacing="8.0" alignment="CENTER_LEFT">
+                           <Button fx:id="addCurrentAppButton" text="Add Current App"
+                                   onAction="#onAddCurrentApp"
+                                   accessibleText="Add the currently focused app to the exemption list" />
+                           <Button fx:id="removeExemptionButton" text="Remove Selected"
+                                   onAction="#onRemoveExemption"
+                                   accessibleText="Remove the selected app from the exemption list" />
+                        </HBox>
+                        <ListView fx:id="exemptionListView" prefHeight="110.0"
+                                  accessibleText="List of app exemptions — the screen filter is paused while these apps are running" />
+                        </VBox>
+                     </VBox>
+                  </content>
+               </ScrollPane>
+
+               <!-- ═══ FOCUS MODE CARD ══════════════════════════════════════ -->
+               <ScrollPane fx:id="focusModeCard" fitToWidth="true" hbarPolicy="NEVER"
+                           visible="false"
+                           style="-fx-background-color: transparent; -fx-background: transparent;">
+                  <content>
+                     <VBox style="-fx-background-color: transparent; -fx-padding: 16;">
+                        <VBox fx:id="focusCardInner" spacing="18.0" styleClass="card" style="-fx-padding: 20 24 20 24;">
+
+                        <!-- Card header -->
+                        <Label text="Focus Mode" styleClass="section-title" />
+                        <Separator />
+
+                        <!-- Large timer / state display -->
+                        <VBox alignment="CENTER" spacing="4.0"
+                              style="-fx-background-color: rgba(0,212,255,0.04); -fx-background-radius: 8; -fx-padding: 20 0 20 0;">
+                           <Text fx:id="focusStateText"
+                                 accessibleText="Current focus session state and remaining time"
+                                 strokeType="OUTSIDE" strokeWidth="0.0" text="Idle"
+                                 style="-fx-font-size: 28; -fx-font-weight: bold; -fx-fill: #F4F8FB; -fx-text-alignment: center;"
+                                 textAlignment="CENTER">
+                           </Text>
+                           <Label styleClass="hint-text" text="Work · Break · Idle" />
+                        </VBox>
+
+                        <!-- Two-column: work duration | break duration -->
+                        <GridPane hgap="16.0" vgap="8.0">
+                           <columnConstraints>
+                              <ColumnConstraints hgrow="ALWAYS" percentWidth="50" />
+                              <ColumnConstraints hgrow="ALWAYS" percentWidth="50" />
+                           </columnConstraints>
+                           <VBox spacing="6.0" GridPane.columnIndex="0" GridPane.rowIndex="0">
+                              <Label text="Work duration" />
+                              <HBox spacing="6.0" alignment="CENTER_LEFT">
+                                 <Spinner fx:id="focusWorkSpinner"
+                                          accessibleText="Work block duration in minutes"
+                                          prefWidth="72.0" />
+                                 <Label text="min" />
+                              </HBox>
+                           </VBox>
+                           <VBox spacing="6.0" GridPane.columnIndex="1" GridPane.rowIndex="0">
+                              <Label text="Break duration" />
+                              <HBox spacing="6.0" alignment="CENTER_LEFT">
+                                 <Spinner fx:id="focusBreakSpinner"
+                                          accessibleText="Break duration in minutes"
+                                          prefWidth="72.0" />
+                                 <Label text="min" />
+                              </HBox>
+                           </VBox>
+                        </GridPane>
+
+                        <!-- Start/Stop button -->
+                        <Button fx:id="focusToggleButton"
+                                accessibleText="Start or stop the focus session"
+                                mnemonicParsing="false" onAction="#handleFocusToggle"
+                                styleClass="primary-btn" maxWidth="Infinity"
+                                text="Start Focus Session">
+                           <tooltip><Tooltip showDelay="500ms"
+                                            text="Start a Pomodoro-style work/break session" /></tooltip>
+                        </Button>
+
+                        <!-- Block count badge row -->
+                        <HBox spacing="8.0" alignment="CENTER_LEFT">
+                           <Label text="Focus blocks today" />
+                           <Label fx:id="focusBlocksText"
+                                  accessibleText="Number of focus blocks completed today"
+                                  styleClass="count-badge" text="0" />
+                        </HBox>
+
+                        </VBox>
+                     </VBox>
+                  </content>
+               </ScrollPane>
+
+               <!-- ═══ APP SETTINGS CARD ════════════════════════════════════ -->
+               <ScrollPane fx:id="appSettingsCard" fitToWidth="true" hbarPolicy="NEVER"
+                           visible="false"
+                           style="-fx-background-color: transparent; -fx-background: transparent;">
+                  <content>
+                     <VBox style="-fx-background-color: transparent; -fx-padding: 16;">
+                        <VBox spacing="16.0" styleClass="card" style="-fx-padding: 20 24 20 24;">
+                        <Label text="App Settings" styleClass="section-title" />
+                        <Separator />
+
+                        <!-- Subsection: PROFILES -->
+                        <VBox spacing="10.0" styleClass="settings-subsection">
+                           <Label text="PROFILES" styleClass="subsection-title" />
+                           <HBox spacing="6.0" alignment="CENTER_LEFT">
+                              <ComboBox fx:id="profileComboBox"
+                                        accessibleText="Select settings profile"
+                                        prefWidth="140.0" />
+                              <Button accessibleText="Save settings to selected profile"
+                                      mnemonicParsing="false"
+                                      onAction="#handleSaveProfile" text="Save">
+                                 <tooltip><Tooltip showDelay="500ms"
+                                                  text="Save current settings to this profile" /></tooltip>
+                              </Button>
+                              <Button accessibleText="Delete selected profile"
+                                      mnemonicParsing="false"
+                                      onAction="#handleDeleteProfile" text="Delete"
+                                      styleClass="danger-btn">
+                                 <tooltip><Tooltip showDelay="500ms"
+                                                  text="Delete this profile (Default cannot be deleted)" /></tooltip>
+                              </Button>
+                           </HBox>
+                           <HBox spacing="6.0" alignment="CENTER_LEFT">
+                              <TextField fx:id="newProfileNameField"
+                                         accessibleText="New profile name"
+                                         prefWidth="140.0" promptText="New profile name…" />
+                              <Button accessibleText="Create new profile with entered name"
+                                      mnemonicParsing="false"
+                                      onAction="#handleCreateProfile" text="Create" />
+                           </HBox>
+                        </VBox>
+
+                        <!-- Subsection: APPLICATION BEHAVIOR -->
+                        <VBox spacing="10.0" styleClass="settings-subsection">
+                           <Label text="APPLICATION BEHAVIOR" styleClass="subsection-title" />
+                           <ToggleSwitch fx:id="startupCheckBox"
+                                         accessibleText="Launch VisionGuard when Windows starts"
+                                         text="Launch at startup" />
+                           <ToggleSwitch fx:id="autoUpdateCheckBox"
+                                         accessibleText="Check for updates automatically on startup"
+                                         text="Check for updates on startup" />
+                        </VBox>
+
+                        <!-- Subsection: DATA -->
+                        <VBox spacing="10.0" styleClass="settings-subsection">
+                           <Label text="DATA" styleClass="subsection-title" />
+                           <HBox spacing="8.0" alignment="CENTER_LEFT">
+                              <Button accessibleText="Export all settings to an XML file"
+                                      mnemonicParsing="false"
+                                      onAction="#handleExportSettings" text="Export Settings">
+                                 <tooltip><Tooltip showDelay="500ms"
+                                                  text="Save all settings to an XML file" /></tooltip>
+                              </Button>
+                              <Button accessibleText="Import settings from an XML file"
+                                      mnemonicParsing="false"
+                                      onAction="#handleImportSettings" text="Import Settings">
+                                 <tooltip><Tooltip showDelay="500ms"
+                                                  text="Restore settings from an XML file" /></tooltip>
+                              </Button>
+                           </HBox>
+                           <Button accessibleText="View 7-day wellness history"
+                                   mnemonicParsing="false"
+                                   onAction="#handleViewHistory" text="View Wellness History">
+                              <tooltip><Tooltip showDelay="500ms"
+                                               text="Open the 7-day wellness history report" /></tooltip>
+                           </Button>
+                        </VBox>
+
+                        </VBox>
+                     </VBox>
+                  </content>
+               </ScrollPane>
+
+            </StackPane>
+         </center>
+
+      </BorderPane>
+
+      <!-- NOISE TEXTURE OVERLAY (mouse-transparent grain for Mica) -->
+      <Pane mouseTransparent="true" styleClass="noise-overlay"
+            AnchorPane.topAnchor="0.0" AnchorPane.bottomAnchor="0.0"
+            AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" />
    </children>
 </AnchorPane>

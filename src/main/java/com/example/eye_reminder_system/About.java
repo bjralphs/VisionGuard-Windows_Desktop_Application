@@ -7,6 +7,7 @@ import javafx.stage.Stage;
 import javafx.geometry.Rectangle2D;
 import javafx.stage.Screen;
 import java.io.IOException;
+import java.net.URL;
 import java.util.Objects;
 
 public class About {
@@ -33,14 +34,17 @@ public class About {
         return instance;
     }
 
-
-
     private void init() {
         try {
             // Load the FXML
             FXMLLoader loader = new FXMLLoader(getClass().getResource(FXML_PATH));
             Scene scene = new Scene(loader.load(), WINDOW_WIDTH, WINDOW_HEIGHT);
 
+            URL cssUrl = getClass().getResource("dark.css");
+            if (cssUrl != null)
+                scene.getStylesheets().add(cssUrl.toExternalForm());
+            if (DarkModeDetector.isDarkMode())
+                scene.getRoot().getStyleClass().add("dark-mode");
             statusStage = new Stage();
             statusStage.setTitle(WINDOW_TITLE);
             statusStage.setScene(scene);
@@ -49,8 +53,8 @@ public class About {
             // Set custom icon
             Image customIcon = new Image(Objects.requireNonNull(getClass().getResourceAsStream(ICON_PATH)));
             statusStage.getIcons().add(customIcon);
-            statusStage.setAlwaysOnTop(true);  // Make sure the window is always on top
-            statusStage.toFront();             // Bring the window to the front
+            statusStage.setAlwaysOnTop(true); // Make sure the window is always on top
+            statusStage.toFront(); // Bring the window to the front
 
             // Position window to bottom right
             positionWindowBottomRight();

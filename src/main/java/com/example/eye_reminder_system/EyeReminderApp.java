@@ -7,18 +7,53 @@ import java.awt.MenuItem;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.net.BindException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.time.LocalTime;
+import java.util.logging.Logger;
 
 public class EyeReminderApp extends Application {
 
     private static final String ICON_PATH = "icon-16.png";
 
-    private TrayIcon trayIcon;
+    /**
+     * Loopback port used as a single-instance lock.
+     * If this port is already bound when {@link #main} is invoked, another
+     * VisionGuard process is running and this instance exits immediately.
+     */
+    static final int INSTANCE_PORT = 47247;
 
-    private static boolean isPaused = false;
+    /** Holds the lock socket open for the lifetime of the process. */
+    private static ServerSocket instanceLock;
+
+    private static TrayIcon trayIcon;
+
+    private static GlobalHotkeyService hotkeyService;
+
+    private static volatile boolean isPaused = false;
 
     private static Reminder remind;
+    private static StandUpReminder standUpRemind;
+    private static ScreenDimmer screenDimmer;
+    private static FocusSession focusSession;
 
+    /** Tray icon image variants for the state badge (TODO-83). */
+    private static java.awt.Image normalIcon;
+    private static java.awt.Image warmIcon;
+    private static java.awt.Image offIcon;
+
+    /**
+     * Preset menu items inside the Screen Filter submenu (one per built-in preset).
+     */
+    private static MenuItem[] presetTrayItems;
+
+    /** App-exemption submenu (TODO-88) — rebuilt whenever the list changes. */
+    private static PopupMenu appExemptMenu;
+    /** App-exemption list shared between the tray and the ScreenDimmer. */
+    private static AppExemptionList aelForTray;
 
     // Setter method to alter the value of isPaused
     public static void setIsPaused(boolean value) {
@@ -30,6 +65,149 @@ public class EyeReminderApp extends Application {
         return isPaused;
     }
 
+    public static Reminder getReminder() {
+        return remind;
+    }
+
+    public static StandUpReminder getStandUpReminder() {
+        return standUpRemind;
+    }
+
+    public static ScreenDimmer getScreenDimmer() {
+        return screenDimmer;
+    }
+
+    public static TrayIcon getTrayIcon() {
+        return trayIcon;
+    }
+
+    public static GlobalHotkeyService getHotkeyService() {
+        return hotkeyService;
+    }
+
+    public static FocusSession getFocusSession() {
+        return focusSession;
+    }
+
+    // ── Screen-filter preset / badge helpers ──────────────────────────────────
+
+    /**
+     * Rebuilds the "Disable When Using\u2026" tray submenu from the current
+     * {@link AppExemptionList}. Safe to call from any thread.
+     */
+    public static void rebuildAppExemptTrayMenu() {
+        if (appExemptMenu == null || aelForTray == null)
+            return;
+        while (appExemptMenu.getItemCount() > 0)
+            appExemptMenu.remove(0);
+        String activeApp = screenDimmer != null ? screenDimmer.getActivePauseApp() : null;
+        for (AppExemption ex : aelForTray.getAll()) {
+            boolean active = ex.exe().equals(activeApp);
+            MenuItem exItem = new MenuItem(active ? "\u2713 " + ex.label() : ex.label());
+            exItem.addActionListener(_ -> {
+                aelForTray.remove(ex.exe());
+                if (screenDimmer != null)
+                    screenDimmer.resumeFromApp();
+                rebuildAppExemptTrayMenu();
+            });
+            appExemptMenu.add(exItem);
+        }
+        appExemptMenu.add(new MenuItem("-"));
+        MenuItem addCurItem = new MenuItem("Add current app\u2026");
+        addCurItem.addActionListener(_ -> {
+            String exe = ForegroundAppDetector.getForegroundExeName();
+            if (exe != null && !exe.isBlank()) {
+                String label = exe.replaceAll("(?i)\\.exe$", "");
+                aelForTray.add(exe, label.isBlank() ? exe : label);
+                if (screenDimmer != null)
+                    screenDimmer.setExemptionList(aelForTray);
+                rebuildAppExemptTrayMenu();
+            }
+        });
+        appExemptMenu.add(addCurItem);
+    }
+
+    /**
+     * Synchronises the active preset name: updates tray menu checkmarks and
+     * refreshes the tray icon badge to reflect the new state.
+     * Safe to call from any thread (all AWT operations are thread-safe).
+     *
+     * @param activeName preset display name, e.g. "Night" or "Custom"
+     */
+    public static void syncPreset(String activeName) {
+        updatePresetCheckmarks(activeName);
+        updateTrayIconBadge();
+    }
+
+    /**
+     * Updates the tray icon to one of three variants:
+     * <ul>
+     * <li><b>off icon</b> — dimmer disabled or null</li>
+     * <li><b>warm icon</b> — dimmer enabled and warmth &gt; 40</li>
+     * <li><b>normal icon</b> — dimmer enabled, warmth ≤ 40</li>
+     * </ul>
+     * Safe to call from any thread.
+     */
+    public static void updateTrayIconBadge() {
+        if (trayIcon == null)
+            return;
+        java.awt.Image icon;
+        if (screenDimmer == null || !screenDimmer.isEnabled()) {
+            icon = (offIcon != null) ? offIcon : normalIcon;
+        } else if (screenDimmer.getWarmth() > 40) {
+            icon = (warmIcon != null) ? warmIcon : normalIcon;
+        } else {
+            icon = normalIcon;
+        }
+        if (icon != null)
+            trayIcon.setImage(icon);
+    }
+
+    /**
+     * Returns the number of minutes from {@code now} until the next
+     * occurrence of {@code sunrise} (wraps to the following day if sunrise
+     * has already passed today).
+     *
+     * <p>
+     * Package-private for unit testing.
+     */
+    static long minutesUntilSunrise(LocalTime now, LocalTime sunrise) {
+        long minutes = java.time.Duration.between(now, sunrise).toMinutes();
+        if (minutes <= 0)
+            minutes += 24L * 60;
+        return minutes;
+    }
+
+    /** Updates the checkmark prefix on each preset tray item. */
+    private static void updatePresetCheckmarks(String activeName) {
+        if (presetTrayItems == null)
+            return;
+        for (MenuItem item : presetTrayItems) {
+            String base = item.getLabel();
+            if (base.startsWith("\u2713 "))
+                base = base.substring(2);
+            updateCheckMark(item, base.equals(activeName));
+        }
+    }
+
+    /**
+     * Creates a tinted copy of {@code base} by compositing a solid colour
+     * at the given alpha over the original pixels using
+     * {@link AlphaComposite#SRC_ATOP}.
+     */
+    private static java.awt.Image createTintedIcon(BufferedImage base,
+            Color tint, float tintAlpha) {
+        BufferedImage result = new BufferedImage(
+                base.getWidth(), base.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = result.createGraphics();
+        g.drawImage(base, 0, 0, null);
+        g.setComposite(AlphaComposite.SrcAtop.derive(tintAlpha));
+        g.setColor(tint);
+        g.fillRect(0, 0, result.getWidth(), result.getHeight());
+        g.dispose();
+        return result;
+    }
+
     private static void updateCheckMark(MenuItem parent, boolean checked) {
         String label = parent.getLabel();
         if (checked && !label.startsWith("✓ ")) {
@@ -39,22 +217,114 @@ public class EyeReminderApp extends Application {
             parent.setLabel(label.substring(2));
         }
     }
+
     public static void main(String[] args) {
+        // Single-instance guard: try to bind a loopback server socket.
+        // BindException → another VisionGuard is already running; exit cleanly.
+        // Any other exception → unexpected failure (permissions, port stolen by
+        // an unrelated process); log a warning so the user can diagnose, then exit.
+        try {
+            instanceLock = new ServerSocket(INSTANCE_PORT, 1, InetAddress.getLoopbackAddress());
+            instanceLock.setReuseAddress(false);
+        } catch (BindException e) {
+            Logger.getLogger(EyeReminderApp.class.getName())
+                    .info("VisionGuard is already running (port " + INSTANCE_PORT
+                            + " in use) — this instance will exit.");
+            System.exit(0);
+        } catch (Exception e) {
+            Logger.getLogger(EyeReminderApp.class.getName())
+                    .warning("Single-instance guard failed unexpectedly on port "
+                            + INSTANCE_PORT + ": " + e.getMessage()
+                            + " — this instance will exit.");
+            System.exit(0);
+        }
+        // Safety-net: release the lock socket on unclean exits (kill signal, etc.)
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try {
+                if (instanceLock != null && !instanceLock.isClosed())
+                    instanceLock.close();
+            } catch (Exception ignored) {
+            }
+        }, "vg-shutdown"));
         launch(args);
     }
+
     @Override
     public void start(Stage primaryStage) throws Exception {
         if (!SystemTray.isSupported()) {
             System.out.println("SystemTray is not supported");
             Platform.exit();
         }
-        createTrayIcon(primaryStage); //Add to Tray Icon
+        createTrayIcon(primaryStage); // Add to Tray Icon
         Platform.setImplicitExit(false);
-        remind = new Reminder();//Begin Reminder Timer
+
+        // Register visionguard-snooze: URI scheme so toast action buttons work (Windows
+        // only)
+        SnoozeSignalHandler.registerProtocol();
+
+        remind = new Reminder();
+        remind.setIntervalMinutes(StatusMenuController.loadSavedInterval());
         remind.startReminder();
+
+        // Stand-up reminder — load saved settings and start if enabled
+        standUpRemind = new StandUpReminder();
+        java.util.prefs.Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
+        boolean suEnabled = prof.getBoolean(AppPrefs.KEY_STANDUP_ENABLED, true);
+        int suInterval = prof.getInt(AppPrefs.KEY_STANDUP_INTERVAL, 60);
+        standUpRemind.setEnabled(suEnabled);
+        standUpRemind.setIntervalMinutes(Math.max(15, Math.min(120, suInterval)));
+        standUpRemind.start();
+
+        // Screen dimmer — load saved settings and start if enabled
+        screenDimmer = new ScreenDimmer();
+        java.util.prefs.Preferences dimProf = AppPrefs.profile(AppPrefs.activeProfileName());
+        boolean dimEnabled = dimProf.getBoolean(AppPrefs.KEY_DIMMER_ENABLED, false);
+        int dimBrightness = dimProf.getInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, 100);
+        int dimWarmth = dimProf.getInt(AppPrefs.KEY_DIMMER_WARMTH, 30);
+        screenDimmer.setEnabled(dimEnabled);
+        screenDimmer.setBrightness(dimBrightness);
+        screenDimmer.setWarmth(dimWarmth);
+        screenDimmer.setTimes(
+                ScreenDimmer.parseTime(dimProf.get(AppPrefs.KEY_DIMMER_SUNRISE, "06:00"),
+                        java.time.LocalTime.of(6, 0)),
+                ScreenDimmer.parseTime(dimProf.get(AppPrefs.KEY_DIMMER_SUNSET, "20:00"),
+                        java.time.LocalTime.of(20, 0)),
+                ScreenDimmer.parseTime(dimProf.get(AppPrefs.KEY_DIMMER_NIGHT_START, "22:00"),
+                        java.time.LocalTime.of(22, 0)));
+        screenDimmer.start();
+
+        // v8.2 Smart-Disable — wire fullscreen flag and exemption list
+        boolean dimDisableFs = dimProf.getBoolean(AppPrefs.KEY_DIMMER_DISABLE_FULLSCREEN, false);
+        screenDimmer.setDisableForFullscreen(dimDisableFs);
+        screenDimmer.setExemptionList(
+                new AppExemptionList(AppPrefs.root().node(AppExemptionList.NODE_NAME)));
+
+        // Focus session — load saved durations (session state is not persisted)
+        focusSession = new FocusSession();
+        java.util.prefs.Preferences focProf = AppPrefs.profile(AppPrefs.activeProfileName());
+        focusSession.setWorkMinutes(focProf.getInt(AppPrefs.KEY_FOCUS_WORK_MINUTES, 25));
+        focusSession.setBreakMinutes(focProf.getInt(AppPrefs.KEY_FOCUS_BREAK_MINUTES, 5));
+        FocusSession.setBlocksCompleted(
+                focProf.getInt(AppPrefs.KEY_FOCUS_BLOCKS_COUNT, 0),
+                focProf.get(AppPrefs.KEY_FOCUS_BLOCKS_DATE, ""));
+        FocusSession.resetCountIfNewDay();
+
+        // Global hotkeys — start if enabled in the active profile
+        hotkeyService = new GlobalHotkeyService();
+        java.util.prefs.Preferences hkProf = AppPrefs.profile(AppPrefs.activeProfileName());
+        if (hkProf.getBoolean(AppPrefs.KEY_DIMMER_HOTKEYS_ENABLED, true)) {
+            hotkeyService.start();
+        }
+
+        // Bedtime reminder — start the background checker if enabled
+        boolean btEnabled = hkProf.getBoolean(AppPrefs.KEY_BEDTIME_ENABLED, false);
+        String btTime = hkProf.get(AppPrefs.KEY_BEDTIME_TIME, "22:30");
+        BedtimeChecker.setEnabled(btEnabled);
+        BedtimeChecker.setBedtimeString(btTime);
+        // Do NOT start BedtimeChecker here — tray icon is not yet created and
+        // notifications cannot be shown. createTrayIcon() calls start(trayIcon)
+        // once the tray is ready.
     }
-
-
 
     private void createTrayIcon(final Stage stage) {
         Platform.runLater(() -> {
@@ -65,6 +335,20 @@ public class EyeReminderApp extends Application {
             Image image = Toolkit.getDefaultToolkit().getImage(getClass().getClassLoader().getResource(ICON_PATH));
             trayIcon = new TrayIcon(image);
 
+            // Load icon variants for the state badge (TODO-83)
+            normalIcon = image;
+            try (var stream = getClass().getClassLoader().getResourceAsStream(ICON_PATH)) {
+                if (stream != null) {
+                    BufferedImage base = javax.imageio.ImageIO.read(stream);
+                    if (base != null) {
+                        normalIcon = base;
+                        warmIcon = createTintedIcon(base, new Color(255, 140, 30), 0.55f);
+                        offIcon = createTintedIcon(base, new Color(50, 50, 50), 0.65f);
+                    }
+                }
+            } catch (IOException ignored) {
+                /* keep normalIcon = original image */ }
+
             StatusMenuController.statusProperty().addListener((_, _, newValue) -> {
                 String formattedTime = StatusMenuController.formatTime(newValue.longValue());
                 trayIcon.setToolTip("VisionGuard - " + formattedTime);
@@ -73,9 +357,11 @@ public class EyeReminderApp extends Application {
             // Create the AWT popup menu and its menu items
             PopupMenu popup = new PopupMenu();
             MenuItem aboutItem = new MenuItem("About VisionGuard");
+            MenuItem historyItem = new MenuItem("View Wellness History");
+            historyItem.addActionListener(_ -> Platform.runLater(() -> HistoryWindow.getInstance().show()));
             MenuItem separator = new MenuItem("-");
             MenuItem enableItem = new MenuItem("Enable");
-            PopupMenu disableMenu = new PopupMenu("Disable"); //Disable Menu
+            PopupMenu disableMenu = new PopupMenu("Disable"); // Disable Menu
 
             enableItem.addActionListener(_ -> {
                 updateCheckMark(enableItem, true);
@@ -87,28 +373,25 @@ public class EyeReminderApp extends Application {
             oneHourItem.addActionListener(_ -> {
                 updateCheckMark(enableItem, false);
                 updateCheckMark(disableMenu, true);
-                remind.addAnHour();
-                // Your code to handle the 1-hour disable action
+                remind.snoozeForHours(1);
             });
             disableMenu.add(oneHourItem);
             MenuItem twoHourItem = new MenuItem("Disable for 2 hours");
             twoHourItem.addActionListener(_ -> {
                 updateCheckMark(enableItem, false);
                 updateCheckMark(disableMenu, true);
-                remind.addTwoHours();
+                remind.snoozeForHours(2);
             });
             disableMenu.add(twoHourItem);
             MenuItem threeHourItem = new MenuItem("Disable for 3 hours");
             threeHourItem.addActionListener(_ -> {
-                // Your code to handle the 1-hour disable action
                 updateCheckMark(enableItem, false);
                 updateCheckMark(disableMenu, true);
-                remind.addThreeHours();
+                remind.snoozeForHours(3);
             });
             disableMenu.add(threeHourItem);
             MenuItem alldayItem = new MenuItem("Disable for rest of day");
             alldayItem.addActionListener(_ -> {
-                // Your code to handle the 1-hour disable action
                 updateCheckMark(enableItem, false);
                 updateCheckMark(disableMenu, true);
                 remind.setTimeToEndOfDay();
@@ -116,34 +399,175 @@ public class EyeReminderApp extends Application {
             disableMenu.add(alldayItem);
 
             MenuItem separator1 = new MenuItem("-"); // Separator bar
-            MenuItem exitItem = new MenuItem("Exit Program");  // Exit program menu item
+            MenuItem separator2 = new MenuItem("-");
+            MenuItem standUpSnoozeItem = new MenuItem("Snooze Stand-Up 15 min");
+            standUpSnoozeItem.addActionListener(_ -> standUpRemind.snooze(15));
+            MenuItem pauseDimmerItem = new MenuItem("Pause Dimmer 30 min");
+            pauseDimmerItem.addActionListener(_ -> {
+                if (screenDimmer != null)
+                    screenDimmer.pauseFor(30);
+            });
+
+            // ── Screen Filter submenu (TODO-82) ───────────────────────────────
+            PopupMenu screenFilterMenu = new PopupMenu("Screen Filter");
+
+            // Preset items (Daytime / Evening / Night / Movie Mode)
+            String[] presetNames = { "Daytime", "Evening", "Night", "Movie Mode" };
+            presetTrayItems = new MenuItem[presetNames.length];
+            String currentPreset = AppPrefs.profile(AppPrefs.activeProfileName())
+                    .get(AppPrefs.KEY_ACTIVE_PRESET, "Custom");
+            for (int i = 0; i < presetNames.length; i++) {
+                String pName = presetNames[i];
+                MenuItem pItem = new MenuItem(currentPreset.equals(pName) ? "\u2713 " + pName : pName);
+                presetTrayItems[i] = pItem;
+                pItem.addActionListener(_ -> {
+                    ScreenFilterPreset p = ScreenFilterPreset.byName(pName);
+                    if (screenDimmer != null) {
+                        screenDimmer.setBrightness(p.getBrightness());
+                        screenDimmer.setWarmth(p.getWarmth());
+                        screenDimmer.applyNow();
+                    }
+                    AppPrefs.profile(AppPrefs.activeProfileName()).put(AppPrefs.KEY_ACTIVE_PRESET, pName);
+                    syncPreset(pName);
+                    StatusMenuController.navigateToSection("screenDimmer"); // keep UI in sync
+                });
+                screenFilterMenu.add(pItem);
+            }
+
+            screenFilterMenu.add(new MenuItem("-"));
+
+            MenuItem warmerItem = new MenuItem("Warmer");
+            warmerItem.addActionListener(_ -> {
+                if (screenDimmer != null) {
+                    screenDimmer.setWarmth(screenDimmer.getWarmth() + 10);
+                    screenDimmer.applyNow();
+                    AppPrefs.profile(AppPrefs.activeProfileName())
+                            .putInt(AppPrefs.KEY_DIMMER_WARMTH, screenDimmer.getWarmth());
+                    syncPreset("Custom");
+                }
+            });
+            MenuItem coolerItem = new MenuItem("Cooler");
+            coolerItem.addActionListener(_ -> {
+                if (screenDimmer != null) {
+                    screenDimmer.setWarmth(screenDimmer.getWarmth() - 10);
+                    screenDimmer.applyNow();
+                    AppPrefs.profile(AppPrefs.activeProfileName())
+                            .putInt(AppPrefs.KEY_DIMMER_WARMTH, screenDimmer.getWarmth());
+                    syncPreset("Custom");
+                }
+            });
+            MenuItem brighterItem = new MenuItem("Brighter");
+            brighterItem.addActionListener(_ -> {
+                if (screenDimmer != null) {
+                    screenDimmer.setBrightness(screenDimmer.getBrightness() + 10);
+                    screenDimmer.applyNow();
+                    AppPrefs.profile(AppPrefs.activeProfileName())
+                            .putInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, screenDimmer.getBrightness());
+                    syncPreset("Custom");
+                }
+            });
+            MenuItem dimmerAdjItem = new MenuItem("Dimmer");
+            dimmerAdjItem.addActionListener(_ -> {
+                if (screenDimmer != null) {
+                    screenDimmer.setBrightness(screenDimmer.getBrightness() - 10);
+                    screenDimmer.applyNow();
+                    AppPrefs.profile(AppPrefs.activeProfileName())
+                            .putInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, screenDimmer.getBrightness());
+                    syncPreset("Custom");
+                }
+            });
+            screenFilterMenu.add(warmerItem);
+            screenFilterMenu.add(coolerItem);
+            screenFilterMenu.add(brighterItem);
+            screenFilterMenu.add(dimmerAdjItem);
+
+            screenFilterMenu.add(new MenuItem("-"));
+
+            // "Disable Filter for…" sub-submenu
+            PopupMenu disableFilterMenu = new PopupMenu("Disable Filter for\u2026");
+            MenuItem df30m = new MenuItem("30 minutes");
+            df30m.addActionListener(_ -> {
+                if (screenDimmer != null)
+                    screenDimmer.pauseFor(30);
+            });
+            MenuItem df1h = new MenuItem("1 hour");
+            df1h.addActionListener(_ -> {
+                if (screenDimmer != null)
+                    screenDimmer.pauseFor(60);
+            });
+            MenuItem df2h = new MenuItem("2 hours");
+            df2h.addActionListener(_ -> {
+                if (screenDimmer != null)
+                    screenDimmer.pauseFor(120);
+            });
+            MenuItem dfSunrise = new MenuItem("Until Sunrise");
+            dfSunrise.addActionListener(_ -> {
+                if (screenDimmer != null) {
+                    long mins = minutesUntilSunrise(LocalTime.now(), screenDimmer.getSunrise());
+                    screenDimmer.pauseFor((int) Math.max(1, mins));
+                }
+            });
+            disableFilterMenu.add(df30m);
+            disableFilterMenu.add(df1h);
+            disableFilterMenu.add(df2h);
+            disableFilterMenu.add(dfSunrise);
+            screenFilterMenu.add(disableFilterMenu);
+
+            // ── App-exemption submenu (TODO-88) ──────────────────────────────────────
+            appExemptMenu = new PopupMenu("Disable When Using\u2026");
+            aelForTray = new AppExemptionList(
+                    AppPrefs.root().node(AppExemptionList.NODE_NAME));
+            rebuildAppExemptTrayMenu();
+            screenFilterMenu.add(appExemptMenu);
+
+            MenuItem filterSettingsItem = new MenuItem("Screen Filter Settings\u2026");
+            filterSettingsItem.addActionListener(_ -> Platform.runLater(() -> {
+                StatusMenu.getInstance().show();
+                StatusMenuController.navigateToSection("screenDimmer");
+            }));
+            screenFilterMenu.add(filterSettingsItem);
+
+            final MenuItem focusToggleTrayItem = new MenuItem("Start Focus Session");
+            focusToggleTrayItem.addActionListener(_ -> {
+                if (focusSession.isActive()) {
+                    focusSession.stop();
+                    focusToggleTrayItem.setLabel("Start Focus Session");
+                } else {
+                    focusSession.start();
+                    focusToggleTrayItem.setLabel("Stop Focus Session");
+                }
+            });
+            MenuItem exitItem = new MenuItem("Exit Program"); // Exit program menu item
 
             // Add action listeners to the AWT menu items
             aboutItem.addActionListener(_ -> {
                 Platform.runLater(() -> {
-                    About window = new About();
-                    window.show();
+                    About.getInstance().show();
                 });
             });
 
             // Add action listeners to the AWT EXIT
-            exitItem.addActionListener(_ -> {
-                Platform.runLater(() -> {
-                    System.exit(0);
-                });
-            });
+            exitItem.addActionListener(_ -> Platform.runLater(AppShutdown::exit));
 
-            //INITIALIZE TRAY ICON
+            // INITIALIZE TRAY ICON
             popup.add(aboutItem);
-            popup.add(separator);  // Add separator
+            popup.add(historyItem);
+            popup.add(separator); // Add separator
             popup.add(enableItem);
             popup.add(disableMenu);
-            popup.add(separator1);  // Add separator
+            popup.add(separator1); // Add separator
+            popup.add(standUpSnoozeItem);
+            popup.add(pauseDimmerItem);
+            popup.add(screenFilterMenu);
+            popup.add(focusToggleTrayItem);
+            popup.add(separator2);
             popup.add(exitItem);
             trayIcon.setPopupMenu(popup);
 
             try {
                 tray.add(trayIcon);
+                StartupTimer.log("tray icon added");
+                StartupTimer.warnIfSlow(1500); // NFR: startup should complete within 1.5 s
             } catch (AWTException e) {
                 System.err.println("Unable to setup tray icon: " + e.getMessage());
                 e.printStackTrace();
@@ -155,12 +579,23 @@ public class EyeReminderApp extends Application {
                 public void mouseClicked(MouseEvent e) {
                     if (e.getButton() == MouseEvent.BUTTON1) { // Left mouse button
                         Platform.runLater(() -> {
-                            StatusMenu window = new StatusMenu();
-                            window.show();
+                            StatusMenu.getInstance().show();
                         });
                     }
                 }
             });
+
+            // Check for a newer release in the background (non-blocking) — skip if user
+            // disabled
+            if (AppPrefs.root().getBoolean(AppPrefs.KEY_AUTO_UPDATE_ENABLED, true)) {
+                UpdateChecker.checkAsync(trayIcon);
+            }
+
+            // Good-morning nudge — fires once per launch if yesterday's target was missed
+            StartupNudge.checkAndNotify(trayIcon);
+
+            // Restart bedtime checker now that the tray icon is available
+            BedtimeChecker.start(trayIcon);
         });
     }
 }

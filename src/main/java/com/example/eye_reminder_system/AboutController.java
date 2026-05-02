@@ -4,6 +4,7 @@ import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Hyperlink;
+import javafx.scene.text.Text;
 import javafx.stage.Stage;
 import java.awt.*;
 import java.net.URI;
@@ -12,6 +13,14 @@ public class AboutController {
 
     @FXML
     private Hyperlink githubLink;
+
+    @FXML
+    private Text versionText;
+
+    @FXML
+    private void initialize() {
+        versionText.setText("v" + AppPrefs.VERSION);
+    }
 
     @FXML
     private void openLink() {

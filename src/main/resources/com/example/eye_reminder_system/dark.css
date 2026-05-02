@@ -1,0 +1,965 @@
+﻿/* ══════════════════════════════════════════════════════════════════════════
+   VisionGuard — Glass Fluent Dark Theme
+   Tokens:
+     Bg        #0B111A   Sidebar   #0A1320
+     Card      rgba(18,28,42,0.82)   Card border rgba(255,255,255,0.08)
+     Primary   #F4F8FB   Secondary #A8B3C2   Muted #6F7E8E
+     Accent    #00D4FF   Hover     #35E1FF   Press #00B8E0
+     Danger    #FF5C5C
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Font stack ─────────────────────────────────────────────────────────── */
+
+.root {
+    -fx-font-family: "Segoe UI Variable Text", "Segoe UI", system;
+    -fx-background-color: #0B111A;
+}
+
+/* ── Type scale ─────────────────────────────────────────────────────────── */
+
+.app-title {
+    -fx-font-size: 15;
+    -fx-font-weight: bold;
+    -fx-text-fill: #F4F8FB;
+}
+
+.header-version {
+    -fx-font-size: 11;
+    -fx-text-fill: #6F7E8E;
+}
+
+.section-title {
+    -fx-font-size: 16;
+    -fx-font-weight: bold;
+    -fx-text-fill: #F4F8FB;
+}
+
+.subsection-title {
+    -fx-font-size: 11.5;
+    -fx-font-weight: bold;
+    -fx-text-fill: #6F7E8E;
+    -fx-padding: 8 0 2 0;
+}
+
+.hint-text {
+    -fx-font-size: 11.5;
+    -fx-text-fill: #6F7E8E;
+}
+
+.sidebar-section-label {
+    -fx-font-size: 10;
+    -fx-font-weight: bold;
+    -fx-text-fill: #4a6880;
+    -fx-padding: 0 0 6 8;
+}
+
+.sidebar-footer-label {
+    -fx-font-size: 10;
+    -fx-text-fill: #3a5060;
+    -fx-padding: 6 0 0 8;
+}
+
+/* ── Status dot ─────────────────────────────────────────────────────────── */
+
+.status-dot {
+    -fx-background-radius: 5;
+    -fx-min-width: 8;
+    -fx-pref-width: 8;
+    -fx-max-width: 8;
+    -fx-min-height: 8;
+    -fx-pref-height: 8;
+    -fx-max-height: 8;
+    -fx-background-color: #00D4FF;
+    -fx-effect: dropshadow(gaussian, rgba(0, 212, 255, 0.70), 6, 0.0, 0, 0);
+}
+
+.status-dot.paused {
+    -fx-background-color: #FF5C5C;
+    -fx-effect: dropshadow(gaussian, rgba(255, 92, 92, 0.60), 6, 0.0, 0, 0);
+}
+
+/* ── Status pill ────────────────────────────────────────────────────────── */
+
+.status-pill {
+    -fx-background-color: rgba(0, 212, 255, 0.12);
+    -fx-background-radius: 20;
+    -fx-border-color: rgba(0, 212, 255, 0.28);
+    -fx-border-radius: 20;
+    -fx-border-width: 1;
+    -fx-padding: 2 10 2 10;
+    -fx-font-size: 11;
+    -fx-text-fill: #00D4FF;
+    -fx-font-weight: bold;
+}
+
+.status-pill.paused {
+    -fx-background-color: rgba(255, 92, 92, 0.12);
+    -fx-border-color: rgba(255, 92, 92, 0.28);
+    -fx-text-fill: #FF5C5C;
+}
+
+/* ── Count badge ────────────────────────────────────────────────────────── */
+
+.count-badge {
+    -fx-background-color: rgba(255, 255, 255, 0.07);
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-padding: 1 8 1 8;
+    -fx-font-size: 12;
+    -fx-font-weight: bold;
+    -fx-fill: #F4F8FB;
+    /* Text nodes */
+    -fx-text-fill: #F4F8FB;
+    /* Label nodes */
+}
+
+/* Label-based badges inside dark-mode need explicit override (.dark-mode .label
+   at 0,2,0 specificity would otherwise win the text-fill race). */
+.dark-mode .count-badge {
+    -fx-text-fill: #F4F8FB;
+}
+
+/* ── Dark-mode root ─────────────────────────────────────────────────────── */
+
+.dark-mode {
+    -fx-background-color: rgba(11, 17, 26, 0.90);
+    -fx-border-color: rgba(74, 106, 138, 0.22);
+    -fx-border-width: 1;
+}
+
+.dark-mode #mainBg {
+    -fx-fill: #0F1824;
+}
+
+.dark-mode #sideBg {
+    -fx-fill: #0A1320;
+}
+
+/* ── Labels ─────────────────────────────────────────────────────────────── */
+
+.dark-mode .label {
+    -fx-text-fill: #A8B3C2;
+    -fx-font-size: 13;
+}
+
+.dark-mode .app-title {
+    -fx-text-fill: #F4F8FB;
+}
+
+.dark-mode .header-version {
+    -fx-text-fill: #6F7E8E;
+}
+
+.dark-mode .section-title {
+    -fx-text-fill: #F4F8FB;
+}
+
+.dark-mode .subsection-title {
+    -fx-text-fill: #6F7E8E;
+}
+
+.dark-mode .sidebar-section-label {
+    -fx-text-fill: #4a6880;
+}
+
+.dark-mode .sidebar-footer-label {
+    -fx-text-fill: #3a5060;
+}
+
+/* ── Text nodes ─────────────────────────────────────────────────────────── */
+
+.dark-mode .text {
+    -fx-fill: #A8B3C2;
+}
+
+/* ── TitledPane ─────────────────────────────────────────────────────────── */
+
+.dark-mode .titled-pane>.title {
+    -fx-background-color: #162030;
+}
+
+.dark-mode .titled-pane>.title>.text {
+    -fx-fill: #F4F8FB;
+}
+
+.dark-mode .titled-pane>*.content {
+    -fx-background-color: #0F1824;
+    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-width: 0 1 1 1;
+}
+
+/* ── CheckBox ───────────────────────────────────────────────────────────── */
+
+.dark-mode .check-box .label {
+    -fx-text-fill: #C8D4E0;
+    -fx-font-size: 13;
+}
+
+.dark-mode .check-box .box {
+    -fx-background-color: rgba(255, 255, 255, 0.04);
+    -fx-border-color: rgba(255, 255, 255, 0.18);
+    -fx-border-radius: 3;
+    -fx-background-radius: 3;
+}
+
+.dark-mode .check-box:selected .box {
+    -fx-background-color: #00D4FF;
+    -fx-border-color: #00D4FF;
+}
+
+.dark-mode .check-box:selected .mark {
+    -fx-background-color: white;
+}
+
+.dark-mode .check-box:disabled .label {
+    -fx-text-fill: #3a4a5a;
+}
+
+.dark-mode .check-box:disabled .box {
+    -fx-border-color: rgba(255, 255, 255, 0.07);
+}
+
+/* ── Buttons — Secondary (default) ─────────────────────────────────────── */
+
+.dark-mode .button {
+    -fx-background-color: rgba(255, 255, 255, 0.05);
+    -fx-text-fill: #D0DAE6;
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 5 14 5 14;
+    -fx-font-size: 13;
+    -fx-min-height: 30;
+    -fx-cursor: hand;
+}
+
+.dark-mode .button:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.10);
+    -fx-text-fill: #F4F8FB;
+    -fx-border-color: rgba(255, 255, 255, 0.18);
+}
+
+.dark-mode .button:pressed {
+    -fx-background-color: rgba(255, 255, 255, 0.16);
+}
+
+.dark-mode .button:disabled {
+    -fx-opacity: 0.38;
+}
+
+/* ── Primary action button ───────────────────────────────────────────────── */
+
+.dark-mode .primary-btn {
+    -fx-background-color: #00D4FF;
+    -fx-text-fill: #050A12;
+    -fx-font-size: 13.5;
+    -fx-font-weight: bold;
+    -fx-min-height: 34;
+    -fx-pref-height: 34;
+    -fx-background-radius: 6;
+    -fx-border-width: 0;
+    -fx-cursor: hand;
+}
+
+.dark-mode .primary-btn:hover {
+    -fx-background-color: #35E1FF;
+    -fx-text-fill: #050A12;
+}
+
+.dark-mode .primary-btn:pressed {
+    -fx-background-color: #00B8E0;
+    -fx-text-fill: #050A12;
+}
+
+.dark-mode .primary-btn:disabled {
+    -fx-opacity: 0.35;
+}
+
+/* ── Ghost / utility button ─────────────────────────────────────────────── */
+
+.dark-mode .ghost-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #6F7E8E;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 5;
+    -fx-padding: 4 8 4 8;
+    -fx-cursor: hand;
+}
+
+.dark-mode .ghost-btn:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.07);
+    -fx-text-fill: #C8D4E0;
+}
+
+.dark-mode .ghost-btn:pressed {
+    -fx-background-color: rgba(255, 255, 255, 0.13);
+}
+
+/* ── Danger button ───────────────────────────────────────────────────────── */
+
+.dark-mode .danger-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #FF5C5C;
+    -fx-border-color: rgba(255, 92, 92, 0.28);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 5 14 5 14;
+    -fx-font-size: 13;
+    -fx-min-height: 30;
+    -fx-cursor: hand;
+}
+
+.dark-mode .danger-btn:hover {
+    -fx-background-color: rgba(255, 92, 92, 0.12);
+    -fx-border-color: rgba(255, 92, 92, 0.55);
+}
+
+.dark-mode .danger-btn:pressed {
+    -fx-background-color: rgba(255, 92, 92, 0.20);
+}
+
+/* ── MenuButton ghost ────────────────────────────────────────────────────── */
+
+.dark-mode .menu-button.ghost-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #6F7E8E;
+    -fx-border-color: transparent;
+    -fx-background-radius: 5;
+    -fx-padding: 4 10 4 10;
+    -fx-font-size: 15;
+    -fx-cursor: hand;
+}
+
+.dark-mode .menu-button.ghost-btn:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.07);
+    -fx-text-fill: #C8D4E0;
+}
+
+.dark-mode .menu-button.ghost-btn:showing {
+    -fx-background-color: rgba(255, 255, 255, 0.10);
+    -fx-text-fill: #F4F8FB;
+}
+
+.dark-mode .menu-button.ghost-btn .arrow-button {
+    -fx-padding: 0;
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+}
+
+.dark-mode .menu-button.ghost-btn .arrow {
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+}
+
+/* ── Popup / context menu ───────────────────────────────────────────────── */
+
+.dark-mode .context-menu {
+    -fx-background-color: rgba(15, 24, 36, 0.97);
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-width: 1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.50), 18, 0, 0, 6);
+}
+
+.dark-mode .menu-item {
+    -fx-background-color: transparent;
+    -fx-padding: 6 16 6 16;
+}
+
+.dark-mode .menu-item .label {
+    -fx-text-fill: #D0DAE6;
+    -fx-font-size: 13;
+}
+
+.dark-mode .menu-item:focused {
+    -fx-background-color: rgba(0, 212, 255, 0.14);
+    -fx-background-radius: 5;
+}
+
+/* ── Text fields ────────────────────────────────────────────────────────── */
+
+.dark-mode .text-field {
+    -fx-background-color: rgba(255, 255, 255, 0.04);
+    -fx-text-fill: #F4F8FB;
+    -fx-prompt-text-fill: #3a4a5a;
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+    -fx-font-size: 13;
+}
+
+.dark-mode .text-field:focused {
+    -fx-border-color: #00D4FF;
+    -fx-background-color: rgba(0, 212, 255, 0.04);
+}
+
+.dark-mode .text-field:disabled {
+    -fx-opacity: 0.40;
+}
+
+/* ── Spinners ────────────────────────────────────────────────────────────── */
+
+.dark-mode .spinner {
+    -fx-background-color: rgba(255, 255, 255, 0.04);
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+}
+
+.dark-mode .spinner:focused {
+    -fx-border-color: #00D4FF;
+}
+
+.dark-mode .spinner .text-field {
+    -fx-background-color: transparent;
+    -fx-text-fill: #F4F8FB;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-font-size: 13;
+}
+
+.dark-mode .spinner .increment-arrow-button,
+.dark-mode .spinner .decrement-arrow-button {
+    -fx-background-color: rgba(255, 255, 255, 0.05);
+    -fx-background-radius: 0;
+}
+
+.dark-mode .spinner .increment-arrow-button:hover,
+.dark-mode .spinner .decrement-arrow-button:hover {
+    -fx-background-color: rgba(0, 212, 255, 0.18);
+}
+
+.dark-mode .spinner .increment-arrow,
+.dark-mode .spinner .decrement-arrow {
+    -fx-background-color: #8FA3B8;
+}
+
+/* ── ComboBox ────────────────────────────────────────────────────────────── */
+
+.dark-mode .combo-box {
+    -fx-background-color: rgba(255, 255, 255, 0.04);
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-background-radius: 5;
+    -fx-min-height: 30;
+    -fx-pref-height: 30;
+}
+
+.dark-mode .combo-box:focused,
+.dark-mode .combo-box:showing {
+    -fx-border-color: #00D4FF;
+}
+
+.dark-mode .combo-box .label {
+    -fx-text-fill: #D0DAE6;
+    -fx-font-size: 13;
+}
+
+.dark-mode .combo-box .arrow-button {
+    -fx-background-color: transparent;
+}
+
+.dark-mode .combo-box .arrow {
+    -fx-background-color: #6F7E8E;
+}
+
+.dark-mode .combo-box:disabled {
+    -fx-opacity: 0.38;
+}
+
+.dark-mode .combo-box-popup .list-view {
+    -fx-background-color: rgba(15, 24, 36, 0.98);
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.50), 16, 0, 0, 4);
+}
+
+.dark-mode .combo-box-popup .list-view .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #D0DAE6;
+    -fx-font-size: 13;
+    -fx-padding: 5 12 5 12;
+}
+
+.dark-mode .combo-box-popup .list-view .list-cell:filled:selected {
+    -fx-background-color: rgba(0, 212, 255, 0.18);
+    -fx-text-fill: #F4F8FB;
+}
+
+.dark-mode .combo-box-popup .list-view .list-cell:filled:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.07);
+}
+
+/* ── Sliders — accent thumb, muted track ────────────────────────────────── */
+
+.dark-mode .slider .track {
+    -fx-background-color: rgba(255, 255, 255, 0.10);
+    -fx-background-radius: 3;
+    -fx-pref-height: 4;
+}
+
+.dark-mode .slider .thumb {
+    -fx-background-color: #00D4FF;
+    -fx-background-radius: 9;
+    -fx-pref-width: 18;
+    -fx-pref-height: 18;
+    -fx-effect: dropshadow(gaussian, rgba(0, 212, 255, 0.45), 8, 0.0, 0, 0);
+}
+
+.dark-mode .slider .thumb:hover {
+    -fx-background-color: #35E1FF;
+}
+
+.dark-mode .slider .thumb:pressed {
+    -fx-background-color: #00B8E0;
+}
+
+.dark-mode .slider:disabled .thumb {
+    -fx-background-color: #2a3a4a;
+    -fx-effect: none;
+}
+
+.dark-mode .slider:disabled .track {
+    -fx-background-color: rgba(255, 255, 255, 0.05);
+}
+
+.dark-mode .slider .axis {
+    -fx-tick-label-fill: #3a4a5a;
+    -fx-font-size: 9;
+}
+
+/* ── ListView ────────────────────────────────────────────────────────────── */
+
+.dark-mode .list-view {
+    -fx-background-color: rgba(255, 255, 255, 0.03);
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.dark-mode .list-view .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #C8D4E0;
+    -fx-font-size: 13;
+    -fx-padding: 5 10 5 10;
+}
+
+.dark-mode .list-view .list-cell:selected {
+    -fx-background-color: rgba(0, 212, 255, 0.15);
+    -fx-text-fill: #F4F8FB;
+}
+
+.dark-mode .list-view .list-cell:filled:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.05);
+}
+
+.dark-mode .list-view:disabled {
+    -fx-opacity: 0.38;
+}
+
+/* ── Hyperlinks ─────────────────────────────────────────────────────────── */
+
+.dark-mode .hyperlink {
+    -fx-text-fill: #5b9bd5;
+    -fx-font-size: 12;
+}
+
+.dark-mode .hyperlink:hover {
+    -fx-text-fill: #00D4FF;
+}
+
+/* ── Tooltips ───────────────────────────────────────────────────────────── */
+
+.dark-mode .tooltip {
+    -fx-background-color: rgba(12, 20, 32, 0.97);
+    -fx-text-fill: #C8D4E0;
+    -fx-border-color: rgba(255, 255, 255, 0.12);
+    -fx-border-width: 1;
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+    -fx-font-size: 12;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 10, 0, 0, 3);
+}
+
+/* ── Separator ───────────────────────────────────────────────────────────── */
+
+.dark-mode .separator .line {
+    -fx-border-color: rgba(255, 255, 255, 0.07);
+    -fx-border-width: 1 0 0 0;
+}
+
+/* ── ScrollPane glass ────────────────────────────────────────────────────── */
+
+.dark-mode .scroll-pane,
+.dark-mode .scroll-pane>.viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+
+.dark-mode .scroll-bar:vertical,
+.dark-mode .scroll-bar:horizontal {
+    -fx-background-color: transparent;
+    -fx-opacity: 0.55;
+}
+
+.dark-mode .scroll-bar .thumb {
+    -fx-background-color: rgba(255, 255, 255, 0.16);
+    -fx-background-radius: 3;
+}
+
+.dark-mode .scroll-bar .thumb:hover {
+    -fx-background-color: rgba(0, 212, 255, 0.42);
+}
+
+.dark-mode .scroll-bar .increment-button,
+.dark-mode .scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 2;
+}
+
+/* ── ToggleSwitch ────────────────────────────────────────────────────────── */
+
+.dark-mode .toggle-track {
+    -fx-background-color: #1E2A38;
+    -fx-background-radius: 12;
+}
+
+.dark-mode .toggle-track:selected {
+    -fx-background-color: rgba(0, 212, 255, 0.55);
+}
+
+.dark-mode .toggle-thumb {
+    -fx-background-color: white;
+    -fx-background-radius: 9;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 4, 0.0, 0, 1);
+}
+
+.dark-mode .toggle-track:selected .toggle-thumb {
+    -fx-background-color: #00D4FF;
+}
+
+.dark-mode .toggle-label {
+    -fx-text-fill: #C8D4E0;
+    -fx-font-size: 13;
+}
+
+/* ── Floating card ───────────────────────────────────────────────────────── */
+
+.dark-mode .card {
+    -fx-background-color: rgba(18, 28, 42, 0.82);
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color:
+        rgba(255, 255, 255, 0.10) rgba(255, 255, 255, 0.05) rgba(255, 255, 255, 0.05) rgba(255, 255, 255, 0.05);
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.45), 28, 0.0, 0, 10);
+}
+
+.dark-mode .card:hover {
+    -fx-border-color:
+        rgba(255, 255, 255, 0.16) rgba(0, 212, 255, 0.16) rgba(0, 212, 255, 0.16) rgba(0, 212, 255, 0.16);
+    -fx-background-color: rgba(20, 32, 48, 0.88);
+}
+
+.dark-mode .card .grid-pane {
+    -fx-vgap: 6;
+    -fx-hgap: 8;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+
+.dark-mode #sidebarVBox {
+    -fx-background-color: rgba(10, 19, 32, 0.92);
+    -fx-border-color: transparent rgba(255, 255, 255, 0.07) transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+/* ── Sidebar nav buttons ─────────────────────────────────────────────────── */
+
+.dark-mode .nav-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #7A8FA3;
+    -fx-font-size: 13;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 9 12 9 12;
+    -fx-background-radius: 6;
+    -fx-border-color: transparent;
+    -fx-cursor: hand;
+}
+
+.dark-mode .nav-btn:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.05);
+    -fx-text-fill: #D0DAE6;
+}
+
+.dark-mode .nav-btn:pressed {
+    -fx-background-color: rgba(255, 255, 255, 0.09);
+}
+
+.dark-mode .nav-btn.active {
+    -fx-background-color: rgba(0, 212, 255, 0.09);
+    -fx-text-fill: #00D4FF;
+    -fx-border-color: transparent transparent transparent #00D4FF;
+    -fx-border-width: 0 0 0 2;
+    -fx-padding: 9 12 9 10;
+    -fx-font-weight: bold;
+}
+
+/* ── Focus Mode active tint ──────────────────────────────────────────────── */
+
+.dark-mode .card.focus-active {
+    -fx-background-color: rgba(0, 212, 255, 0.05);
+    -fx-border-color:
+        rgba(0, 212, 255, 0.22) rgba(255, 255, 255, 0.05) rgba(255, 255, 255, 0.05) rgba(255, 255, 255, 0.05);
+}
+
+/* ── Noise overlay ───────────────────────────────────────────────────────── */
+
+.dark-mode .noise-overlay {
+    -fx-background-image: url("noise.png");
+    -fx-background-repeat: repeat;
+    -fx-opacity: 0.04;
+}
+
+/* ── Header bar ──────────────────────────────────────────────────────────── */
+
+.header-bar {
+    -fx-background-color: rgba(10, 17, 28, 0.95);
+    -fx-border-color: transparent transparent rgba(255, 255, 255, 0.07) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+/* Use .dark-mode scope so specificity (0,2,0) beats .dark-mode .button (0,2,0)
+   at equal specificity the later rule wins — these are defined after it. */
+.dark-mode .header-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #6F7E8E;
+    -fx-font-size: 16;
+    -fx-font-weight: bold;
+    -fx-padding: 0 8 2 8;
+    -fx-background-radius: 5;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-cursor: hand;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+}
+
+.dark-mode .header-btn:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.07);
+    -fx-text-fill: #C8D4E0;
+}
+
+.dark-mode .header-close-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #6F7E8E;
+    -fx-font-size: 13;
+    -fx-padding: 0 8 0 8;
+    -fx-background-radius: 5;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-cursor: hand;
+    -fx-min-height: 28;
+    -fx-pref-height: 28;
+}
+
+.dark-mode .header-close-btn:hover {
+    -fx-background-color: rgba(255, 92, 92, 0.18);
+    -fx-text-fill: #FF5C5C;
+}
+
+/* ── Header status text ──────────────────────────────────────────────────── */
+
+.status-next-label {
+    -fx-font-size: 12;
+    -fx-text-fill: #4a5a6a;
+}
+
+.status-next-time {
+    -fx-font-size: 12;
+    -fx-fill: #A8B3C2;
+}
+
+/* ── App Settings subsections ────────────────────────────────────────────── */
+
+.settings-subsection {
+    -fx-background-color: rgba(255, 255, 255, 0.025);
+    -fx-background-radius: 7;
+    -fx-border-color: rgba(255, 255, 255, 0.06);
+    -fx-border-radius: 7;
+    -fx-border-width: 1;
+    -fx-padding: 12 14 12 14;
+    -fx-spacing: 10;
+}
+
+/* ── Today's Summary widget ──────────────────────────────────────────────── */
+
+.dark-mode .summary-widget {
+    -fx-background-color: rgba(18, 28, 42, 0.75);
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-width: 1;
+    -fx-padding: 12 12 10 12;
+}
+
+.dark-mode .summary-widget:hover {
+    -fx-background-color: rgba(26, 38, 56, 0.88);
+}
+
+.dark-mode .summary-title {
+    -fx-text-fill: #F4F8FB;
+    -fx-font-size: 12;
+    -fx-font-weight: bold;
+}
+
+.dark-mode .summary-metric-icon {
+    -fx-text-fill: #4a6880;
+    -fx-font-size: 11;
+}
+
+.dark-mode .summary-metric-label {
+    -fx-text-fill: #A8B3C2;
+    -fx-font-size: 11;
+}
+
+.dark-mode .summary-metric-value {
+    -fx-text-fill: #F4F8FB;
+    -fx-font-size: 11;
+    -fx-font-weight: bold;
+}
+
+.dark-mode .summary-view-details {
+    -fx-text-fill: #4a6880;
+    -fx-font-size: 10;
+    -fx-cursor: hand;
+    -fx-padding: 2 0 0 0;
+}
+
+.dark-mode .summary-view-details:hover {
+    -fx-text-fill: #A8B3C2;
+}
+
+/* ── TableView ───────────────────────────────────────────────────────────── */
+
+.dark-mode .table-view {
+    -fx-background-color: rgba(11, 17, 26, 0.55);
+    -fx-border-color: rgba(255, 255, 255, 0.08);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-table-cell-border-color: transparent;
+}
+
+.dark-mode .table-view .column-header-background {
+    -fx-background-color: rgba(10, 19, 32, 0.85);
+    -fx-border-color: transparent transparent rgba(255, 255, 255, 0.09) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.dark-mode .table-view .filler {
+    -fx-background-color: rgba(10, 19, 32, 0.85);
+    -fx-border-color: transparent transparent rgba(255, 255, 255, 0.09) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.dark-mode .table-view .column-header {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent transparent rgba(255, 255, 255, 0.06);
+    -fx-border-width: 0 0 0 1;
+    -fx-size: 32;
+}
+
+.dark-mode .table-view .column-header:first-child {
+    -fx-border-width: 0;
+}
+
+.dark-mode .table-view .column-header .label {
+    -fx-text-fill: #6F7E8E;
+    -fx-font-size: 11;
+    -fx-font-weight: bold;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.dark-mode .table-view .table-row-cell {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-cell-size: 32;
+}
+
+.dark-mode .table-view .table-row-cell:odd {
+    -fx-background-color: rgba(255, 255, 255, 0.025);
+}
+
+.dark-mode .table-view .table-row-cell:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.055);
+}
+
+.dark-mode .table-view .table-row-cell:selected {
+    -fx-background-color: rgba(0, 212, 255, 0.13);
+}
+
+.dark-mode .table-view .table-row-cell:selected:hover {
+    -fx-background-color: rgba(0, 212, 255, 0.20);
+}
+
+.dark-mode .table-view .table-cell {
+    -fx-text-fill: #C8D4E0;
+    -fx-font-size: 12.5;
+    -fx-border-color: transparent;
+    -fx-padding: 5 8 5 8;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.dark-mode .table-view .table-row-cell:selected .table-cell {
+    -fx-text-fill: #F4F8FB;
+}
+
+.dark-mode .table-view .placeholder .label {
+    -fx-text-fill: #3a4a5a;
+}
+
+/* ── History window layout ───────────────────────────────────────────────── */
+
+.history-window {
+    -fx-background-color: #0F1824;
+}
+
+.history-header {
+    -fx-padding: 14 16 12 16;
+    -fx-background-color: rgba(10, 19, 32, 0.92);
+    -fx-border-color: transparent transparent rgba(255, 255, 255, 0.07) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.history-table-section {
+    -fx-padding: 8 12 8 12;
+}
+
+.history-sparkline-section {
+    -fx-padding: 4 12 8 12;
+}
+
+.history-footer {
+    -fx-padding: 8 16 10 16;
+    -fx-background-color: rgba(10, 19, 32, 0.60);
+    -fx-border-color: rgba(255, 255, 255, 0.07) transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
