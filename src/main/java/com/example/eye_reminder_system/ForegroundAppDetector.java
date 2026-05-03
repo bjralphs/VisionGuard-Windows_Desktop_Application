@@ -28,10 +28,15 @@ public final class ForegroundAppDetector {
     private static final Logger LOG = Logger.getLogger(ForegroundAppDetector.class.getName());
 
     /**
-     * {@code PROCESS_QUERY_INFORMATION | PROCESS_VM_READ} — required by
-     * {@code Psapi.GetModuleFileNameExW}.
+     * {@code PROCESS_QUERY_LIMITED_INFORMATION (0x1000)} — sufficient for
+     * {@code Psapi.GetModuleFileNameExW} and accessible to non-elevated callers
+     * for virtually all processes, including most system and protected processes.
+     * Supersedes the previously used
+     * {@code PROCESS_QUERY_INFORMATION | PROCESS_VM_READ
+     * (0x0410)} which was denied for elevated processes and unnecessarily requested
+     * VM-read access.
      */
-    private static final int OPEN_PROCESS_FLAGS = 0x0410;
+    private static final int OPEN_PROCESS_FLAGS = 0x1000;
 
     private ForegroundAppDetector() {
     }

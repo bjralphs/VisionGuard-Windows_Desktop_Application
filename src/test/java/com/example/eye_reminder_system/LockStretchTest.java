@@ -27,7 +27,7 @@ class LockStretchTest {
         reminder.notifyHook = () -> notifyCount++;
         locked = false;
         notifyCount = 0;
-        Reminder.resetQualityCountsForTest();
+        // fresh Reminder instance starts with all counters at zero — no reset needed
         // Inject lock supplier and clear the 30-second cache so changes take effect
         // immediately
         ScreenLockDetector.lockQuerySupplier = () -> locked;
@@ -43,7 +43,6 @@ class LockStretchTest {
     @AfterEach
     void tearDown() {
         ScreenLockDetector.lockQuerySupplier = ScreenLockDetector::queryLocked;
-        Reminder.resetQualityCountsForTest();
     }
 
     // ── Lock-stretch credit ───────────────────────────────────────────────────
@@ -61,12 +60,12 @@ class LockStretchTest {
     @Test
     void stretchAppliedAt10Min() {
         setLocked(true);
-        long rBefore = Reminder.getRemainder(); // = userIntervalMs after initForTest
+        long rBefore = reminder.getRemainder(); // = userIntervalMs after initForTest
         for (int i = 0; i < 600; i++)
             reminder.tick();
         assertTrue(reminder.lockCreditApplied, "credit must be applied at 600 s");
         assertTrue(reminder.lockCreditPending, "pending flag must be set");
-        assertEquals(rBefore + 5L * 60 * 1000, Reminder.getRemainder(),
+        assertEquals(rBefore + 5L * 60 * 1000, reminder.getRemainder(),
                 "remainingMs must increase by exactly 5 min");
     }
 
@@ -79,7 +78,7 @@ class LockStretchTest {
         for (int i = 0; i < 600; i++)
             reminder.tick();
         // Cap is 2 × 2min = 4min; remainingMs was 2min + 5min stretch → capped at 4min
-        assertEquals(4L * 60 * 1000, Reminder.getRemainder(),
+        assertEquals(4L * 60 * 1000, reminder.getRemainder(),
                 "remainingMs must be capped at 2 × userIntervalMs");
     }
 
@@ -93,7 +92,7 @@ class LockStretchTest {
         long expected = Math.min(
                 20L * 60 * 1000 + 5L * 60 * 1000,
                 2 * 20L * 60 * 1000);
-        assertEquals(expected, Reminder.getRemainder(),
+        assertEquals(expected, reminder.getRemainder(),
                 "stretch must be applied exactly once per lock event");
     }
 

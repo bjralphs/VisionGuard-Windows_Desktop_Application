@@ -52,7 +52,7 @@ class ReminderCountdownTest {
     void tick_decrementsRemainingMs() {
         reminder.initForTest(5_000);
         reminder.tick();
-        assertEquals(4_000, Reminder.getRemainder(),
+        assertEquals(4_000, reminder.getRemainder(),
                 "One tick must decrement remainingMs by 1000 ms");
     }
 
@@ -81,7 +81,7 @@ class ReminderCountdownTest {
         reminder.tick();
         reminder.tick();
         reminder.tick(); // countdown → 0, fire + reset
-        assertEquals(3_000, Reminder.getRemainder(),
+        assertEquals(3_000, reminder.getRemainder(),
                 "remainingMs must reset to userIntervalMs after notification fires");
     }
 
@@ -110,7 +110,7 @@ class ReminderCountdownTest {
 
         reminder.tick(); // locked — should NOT decrement
         reminder.tick(); // locked — should NOT decrement
-        assertEquals(4_000, Reminder.getRemainder(),
+        assertEquals(4_000, reminder.getRemainder(),
                 "Countdown must not decrement while screen is locked");
     }
 
@@ -174,7 +174,7 @@ class ReminderCountdownTest {
         reminder.tick(); // 0 → fire, must reset to userIntervalMs (5000)
 
         assertEquals(1, notifyCount.get(), "Notification must fire after snooze");
-        assertEquals(5_000, Reminder.getRemainder(),
+        assertEquals(5_000, reminder.getRemainder(),
                 "After snooze fires, remainingMs must reset to the user-configured interval");
     }
 

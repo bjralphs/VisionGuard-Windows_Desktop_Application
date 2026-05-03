@@ -67,17 +67,19 @@ public final class WellnessLog {
      */
     public static void recordToday() {
         // Reset daily counters if midnight has passed before reading
-        Reminder.resetCountIfNewDay();
+        Reminder reminder = EyeReminderApp.getReminder();
+        if (reminder != null)
+            reminder.resetCountIfNewDay();
         StandUpReminder.resetCountIfNewDay();
         FocusSession.resetCountIfNewDay();
         recordDay(
                 LocalDate.now().toString(),
-                Reminder.getCount(),
+                reminder != null ? reminder.getCount() : 0,
                 StandUpReminder.getCount(),
                 FocusSession.getBlocksCompleted(),
-                Reminder.getNaturalBreakCount(),
-                Reminder.getLockBreakCount(),
-                Reminder.getManualBreakCount());
+                reminder != null ? reminder.getNaturalBreakCount() : 0,
+                reminder != null ? reminder.getLockBreakCount() : 0,
+                reminder != null ? reminder.getManualBreakCount() : 0);
     }
 
     // ── Read ──────────────────────────────────────────────────────────────────

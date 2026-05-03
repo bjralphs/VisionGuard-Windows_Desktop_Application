@@ -1,0 +1,52 @@
+name: Security — CVE Scan
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master ]
+  # Run weekly on Monday 02:00 UTC so new CVEs published against existing
+  # deps are caught even when the codebase is not actively changing.
+  schedule:
+    - cron: '0 2 * * 1'
+
+jobs:
+  dependency-check:
+    name: OWASP Dependency-Check
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'maven'
+
+      - name: Run OWASP Dependency-Check
+        # -P security activates the dependency-check plugin (see pom.xml).
+        # -DnvdApiKey passes the NVD API key from a repository secret to avoid
+        # rate-limiting when downloading the NVD data feed.
+        # --no-transfer-progress suppresses verbose download progress lines.
+        run: >
+          .\mvnw.cmd
+          --no-transfer-progress
+          -P security
+          -DnvdApiKey=${{ secrets.NVD_API_KEY }}
+          verify
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+      - name: Upload Dependency-Check report
+        # Always upload so the report is available even when the build fails.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-check-report
+          path: |
+            target/dependency-check-report.html
+            target/dependency-check-report.json
+          retention-days: 30

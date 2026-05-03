@@ -73,6 +73,9 @@ public class About {
 
     public void show() {
         if (statusStage != null) {
+            // Re-apply dark/light theme in case the OS theme changed since the
+            // window was constructed (BUG-10).
+            applyCurrentTheme(statusStage.getScene());
             if (statusStage.isShowing()) {
                 // Bring the existing window to front if it's already open
                 statusStage.toFront();
@@ -80,6 +83,23 @@ public class About {
                 // Otherwise, show the window
                 statusStage.show();
             }
+        }
+    }
+
+    /**
+     * Adds or removes the {@code dark-mode} CSS class on the scene root to match
+     * the current OS theme. Safe to call repeatedly; idempotent.
+     */
+    private static void applyCurrentTheme(Scene scene) {
+        if (scene == null)
+            return;
+        boolean dark = DarkModeDetector.isDarkMode();
+        var classes = scene.getRoot().getStyleClass();
+        if (dark) {
+            if (!classes.contains("dark-mode"))
+                classes.add("dark-mode");
+        } else {
+            classes.remove("dark-mode");
         }
     }
 }

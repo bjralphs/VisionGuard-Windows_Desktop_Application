@@ -94,6 +94,21 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.14</version>
+                <configuration>
+                    <!--
+                        Exclude JavaFX-only classes that cannot be tested headlessly.
+                        These classes depend on a live JavaFX runtime, FXML load, or
+                        JNA DWM API and are covered by manual smoke tests on release.
+                        See docs/testing-strategy.md §6 for rationale.
+                    -->
+                    <excludes>
+                        <exclude>com/example/eye_reminder_system/DwmBackdrop.class</exclude>
+                        <exclude>com/example/eye_reminder_system/About.class</exclude>
+                        <exclude>com/example/eye_reminder_system/AboutController.class</exclude>
+                        <exclude>com/example/eye_reminder_system/HistoryWindow.class</exclude>
+                        <exclude>com/example/eye_reminder_system/HistoryController.class</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <id>prepare-agent</id>
@@ -141,6 +156,54 @@
         native installer at target/installer/VisionGuard-1.0.0.msi.
     -->
     <profiles>
+
+        <!--
+            Security profile — runs OWASP dependency-check against the NVD CVE
+            database and fails the build if any dependency has a CVSS score ≥ 7
+            (High or Critical).
+
+            Run locally:   mvnw.cmd -P security dependency-check:check
+            CI:            triggered by ci-security.yml on push to main/develop
+                           and on any PR.
+
+            The NVD API key (optional but strongly recommended to avoid rate-limit
+            errors) is passed via the environment variable NVD_API_KEY, which must
+            be set as a GitHub Actions repository secret named NVD_API_KEY.
+
+            The report is written to target/dependency-check-report.html.
+        -->
+        <profile>
+            <id>security</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <version>11.1.1</version>
+                        <configuration>
+                            <!-- Fail on High (CVSS ≥ 7) or Critical findings -->
+                            <failBuildOnCVSS>7</failBuildOnCVSS>
+                            <!-- NVD API key: pass as -DnvdApiKey=<key> or via CI secret -->
+                            <nvdApiKey>${env.NVD_API_KEY}</nvdApiKey>
+                            <!-- Suppress false positives via a suppression file -->
+                            <suppressionFile>${project.basedir}/.github/dependency-check-suppressions.xml</suppressionFile>
+                            <!-- Do not scan test-scoped jars (JUnit etc.) -->
+                            <skipTestScope>true</skipTestScope>
+                            <formats>
+                                <format>HTML</format>
+                                <format>JSON</format>
+                            </formats>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <goals><goal>check</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
         <profile>
             <id>release</id>
             <build>

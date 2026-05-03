@@ -30,7 +30,7 @@ class BreakQualityTest {
         reminder.initForTest(1000L); // 1-second interval for fast countdown tests
         reminder.notifyHook = () -> notifyCount++;
         notifyCount = 0;
-        Reminder.resetQualityCountsForTest();
+        // fresh Reminder instance starts with all counters at zero — no reset needed
         ScreenLockDetector.lockQuerySupplier = () -> false; // unlocked by default
         ScreenLockDetector.resetCache(); // invalidate any cached lock state from previous tests
         purgeTestDate();
@@ -39,7 +39,6 @@ class BreakQualityTest {
     @AfterEach
     void tearDown() throws BackingStoreException {
         ScreenLockDetector.lockQuerySupplier = ScreenLockDetector::queryLocked;
-        Reminder.resetQualityCountsForTest();
         purgeTestDate();
     }
 
@@ -58,16 +57,16 @@ class BreakQualityTest {
     void naturalBreakIncrement() {
         // One tick fires the break (interval = 1 s, remainingMs starts at 1 s)
         reminder.tick();
-        assertEquals(1, Reminder.getNaturalBreakCount(), "one natural break should be recorded");
-        assertEquals(0, Reminder.getLockBreakCount());
-        assertEquals(0, Reminder.getManualBreakCount());
+        assertEquals(1, reminder.getNaturalBreakCount(), "one natural break should be recorded");
+        assertEquals(0, reminder.getLockBreakCount());
+        assertEquals(0, reminder.getManualBreakCount());
     }
 
     @Test
     void multipleNaturalBreaksAccumulate() {
         reminder.tick(); // break 1
         reminder.tick(); // break 2 (interval resets after each break)
-        assertEquals(2, Reminder.getNaturalBreakCount());
+        assertEquals(2, reminder.getNaturalBreakCount());
     }
 
     @Test
@@ -88,9 +87,9 @@ class BreakQualityTest {
         reminder.lockCreditPending = true; // preserved after initForTest (instance field)
         reminder.tick();
 
-        assertEquals(1, Reminder.getLockBreakCount(), "one lock break should be recorded");
-        assertEquals(0, Reminder.getNaturalBreakCount(), "must not count as natural");
-        assertEquals(0, Reminder.getManualBreakCount());
+        assertEquals(1, reminder.getLockBreakCount(), "one lock break should be recorded");
+        assertEquals(0, reminder.getNaturalBreakCount(), "must not count as natural");
+        assertEquals(0, reminder.getManualBreakCount());
     }
 
     @Test
@@ -98,15 +97,15 @@ class BreakQualityTest {
         reminder.lockCreditPending = true;
         reminder.tick(); // fires break, clears flag
         assertFalse(reminder.lockCreditPending);
-        assertEquals(1, Reminder.getLockBreakCount());
+        assertEquals(1, reminder.getLockBreakCount());
     }
 
     @Test
     void manualBreakIncrement() {
         reminder.resetTimerToUserInterval();
-        assertEquals(1, Reminder.getManualBreakCount(), "one manual break should be recorded");
-        assertEquals(0, Reminder.getNaturalBreakCount());
-        assertEquals(0, Reminder.getLockBreakCount());
+        assertEquals(1, reminder.getManualBreakCount(), "one manual break should be recorded");
+        assertEquals(0, reminder.getNaturalBreakCount());
+        assertEquals(0, reminder.getLockBreakCount());
     }
 
     @Test
@@ -119,10 +118,10 @@ class BreakQualityTest {
     void resetQualityCountsForTestClearsAll() {
         reminder.tick(); // naturalBreakCount = 1
         reminder.resetTimerToUserInterval(); // manualBreakCount = 1
-        Reminder.resetQualityCountsForTest();
-        assertEquals(0, Reminder.getNaturalBreakCount());
-        assertEquals(0, Reminder.getManualBreakCount());
-        assertEquals(0, Reminder.getLockBreakCount());
+        reminder.resetQualityCountsForTest();
+        assertEquals(0, reminder.getNaturalBreakCount());
+        assertEquals(0, reminder.getManualBreakCount());
+        assertEquals(0, reminder.getLockBreakCount());
     }
 
     // ── DayRecord breakdown fields ────────────────────────────────────────────

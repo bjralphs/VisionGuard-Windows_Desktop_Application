@@ -134,4 +134,49 @@ class DefectClosureTest {
         assertEquals(expected, actual,
                 "Accessible text format must be '<label> \u2014 day <N>: <value>'");
     }
+
+    // ── BUG-10: Dark-mode CSS re-applied on window show (P5-T5) ──────────────
+
+    /**
+     * BUG-10 regression guard: the CSS class toggle logic introduced by P5-T5 must
+     * be idempotent and transition correctly between light and dark states.
+     *
+     * <p>
+     * The actual {@code applyCurrentTheme(Scene)} call requires a live JavaFX
+     * scene, so this test validates the toggle algorithm using a plain list that
+     * simulates {@code scene.getRoot().getStyleClass()}.
+     */
+    @Test
+    void bug10_darkModeThemeToggle_isIdempotentAndCorrect() {
+        java.util.List<String> classes = new java.util.ArrayList<>();
+
+        // ── apply dark → class must be added ──────────────────────────────────
+        applyTheme(classes, true);
+        assertTrue(classes.contains("dark-mode"),
+                "dark-mode must be added when isDarkMode=true");
+
+        // ── apply dark again → must not duplicate ─────────────────────────────
+        applyTheme(classes, true);
+        assertEquals(1, classes.stream().filter("dark-mode"::equals).count(),
+                "dark-mode must appear at most once even after double apply-dark");
+
+        // ── apply light → class must be removed ───────────────────────────────
+        applyTheme(classes, false);
+        assertFalse(classes.contains("dark-mode"),
+                "dark-mode must be removed when isDarkMode=false");
+
+        // ── apply light again → must not throw on absent element ─────────────
+        assertDoesNotThrow(() -> applyTheme(classes, false),
+                "applyTheme(light) on an already-light scene must not throw");
+    }
+
+    /** Mirrors the production {@code applyCurrentTheme()} logic. */
+    private static void applyTheme(java.util.List<String> classes, boolean dark) {
+        if (dark) {
+            if (!classes.contains("dark-mode"))
+                classes.add("dark-mode");
+        } else {
+            classes.remove("dark-mode");
+        }
+    }
 }

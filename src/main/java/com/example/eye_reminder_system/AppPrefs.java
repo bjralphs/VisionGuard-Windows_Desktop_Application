@@ -107,6 +107,14 @@ public final class AppPrefs {
     static final String NODE_PROFILES = "profiles";
     static final String DEFAULT_PROFILE = "Default";
 
+    /**
+     * Maximum allowed length for a profile name, per PRD spec (F-09, F-27).
+     * This is tighter than {@link java.util.prefs.Preferences#MAX_NAME_LENGTH}
+     * (80); the registry can store longer keys, but the PRD limits the UI-facing
+     * name to 32 characters to keep tray menus readable.
+     */
+    static final int MAX_PROFILE_NAME_LENGTH = 32;
+
     private AppPrefs() {
     }
 
@@ -117,17 +125,25 @@ public final class AppPrefs {
 
     /**
      * Returns {@code true} when {@code name} is a valid profile name.
-     * A valid name is non-null, non-blank, at most
-     * {@link java.util.prefs.Preferences#MAX_NAME_LENGTH} characters, and
-     * contains no {@code /} (which would create unintended sub-nodes) or
-     * NUL characters.
+     *
+     * <p>
+     * A valid name must:
+     * <ul>
+     * <li>be non-null and non-blank</li>
+     * <li>match {@code [A-Za-z0-9 _-]{1,32}} — the PRD-specified character set
+     * (ASCII alphanumeric, space, underscore, hyphen) with a maximum length of
+     * {@value #MAX_PROFILE_NAME_LENGTH} characters (F-09, F-27)</li>
+     * </ul>
+     *
+     * <p>
+     * Note: the underlying {@link java.util.prefs.Preferences} backing store
+     * supports node names up to 80 characters, but the PRD limits profile names to
+     * 32 to keep tray menus and the profile list readable.
      */
     static boolean isValidProfileName(String name) {
         if (name == null || name.isBlank())
             return false;
-        if (name.length() > java.util.prefs.Preferences.MAX_NAME_LENGTH)
-            return false;
-        return !name.contains("/") && !name.contains("\0");
+        return name.matches("[A-Za-z0-9 _-]{1,32}");
     }
 
     /** Returns the Preferences node for a named profile. */

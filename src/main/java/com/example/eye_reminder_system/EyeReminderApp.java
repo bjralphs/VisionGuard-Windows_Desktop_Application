@@ -567,7 +567,8 @@ public class EyeReminderApp extends Application {
             try {
                 tray.add(trayIcon);
                 StartupTimer.log("tray icon added");
-                StartupTimer.warnIfSlow(1500); // NFR: startup should complete within 1.5 s
+                StartupTimer.warnIfSlow(1500); // NFR: startup ≤ 1.5 s
+                StartupTimer.warnIfHeavy(100L * 1024L * 1024L); // NFR: heap ≤ 100 MB
             } catch (AWTException e) {
                 System.err.println("Unable to setup tray icon: " + e.getMessage());
                 e.printStackTrace();

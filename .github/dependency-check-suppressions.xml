@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    OWASP dependency-check suppression file.
+
+    Add <suppress> entries here for false-positive CVE findings that have been
+    manually reviewed and confirmed as not applicable to this project.
+
+    Format reference:
+    https://jeremylong.github.io/DependencyCheck/general/suppression.html
+
+    Example (do NOT uncomment unless a real suppression is needed):
+
+    <suppress>
+        <notes>CVE-2024-XXXXX — affects JNA when processing untrusted DLL
+        search paths. VisionGuard only loads platform JNA jars from the
+        Maven local repo; no untrusted DLL search path is involved.</notes>
+        <cve>CVE-2024-XXXXX</cve>
+    </suppress>
+-->
+<suppressions
+    xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+
+    <!-- No suppressions yet — add entries here after manual CVE review. -->
+
+</suppressions>

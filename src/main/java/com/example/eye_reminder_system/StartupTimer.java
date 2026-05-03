@@ -72,4 +72,31 @@ final class StartupTimer {
                     elapsed, thresholdMs));
         }
     }
+
+    /**
+     * Emits a WARNING log if the JVM's current used-heap exceeds
+     * {@code thresholdBytes}.
+     *
+     * <p>
+     * Used heap is measured as {@code Runtime.totalMemory() - Runtime.freeMemory()}
+     * immediately before the comparison; no GC is forced. Call
+     * {@code System.gc()} before this method if a precise reading is required.
+     *
+     * <p>
+     * No-op if {@code thresholdBytes} is ≤ 0. Never throws.
+     *
+     * @param thresholdBytes the soft NFR memory budget in bytes (e.g. 100 * 1024 *
+     *                       1024)
+     */
+    static void warnIfHeavy(long thresholdBytes) {
+        if (thresholdBytes <= 0)
+            return;
+        Runtime rt = Runtime.getRuntime();
+        long usedBytes = rt.totalMemory() - rt.freeMemory();
+        if (usedBytes > thresholdBytes) {
+            LOG.warning(String.format(
+                    "VisionGuard heap usage exceeded NFR budget: %d MB (budget %d MB)",
+                    usedBytes / (1024 * 1024), thresholdBytes / (1024 * 1024)));
+        }
+    }
 }

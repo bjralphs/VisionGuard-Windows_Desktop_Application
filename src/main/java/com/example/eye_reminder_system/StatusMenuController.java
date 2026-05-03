@@ -399,9 +399,9 @@ public class StatusMenuController {
             false);
 
     public static void setRemainingTime() {
-        long val = Reminder.getRemainder();
+        long val = EyeReminderApp.getReminder().getRemainder();
         boolean locked = ScreenLockDetector.isLocked();
-        boolean outside = Reminder.isOutsideWorkHours();
+        boolean outside = EyeReminderApp.getReminder().isOutsideWorkHours();
         if (Platform.isFxApplicationThread()) {
             remainingTime.set(val);
             screenLocked.set(locked);
@@ -703,7 +703,7 @@ public class StatusMenuController {
         if (todaySummaryWidget != null) {
             widgetTimeline = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
                 FocusSession.resetCountIfNewDay();
-                ActivityTracker.snapshotHour(Reminder.getCount(), StandUpReminder.getCount(),
+                ActivityTracker.snapshotHour(EyeReminderApp.getReminder().getCount(), StandUpReminder.getCount(),
                         FocusSession.getBlocksCompleted());
                 todaySummaryWidget.refresh(buildSummaryData());
             }));
@@ -738,14 +738,14 @@ public class StatusMenuController {
     private void updateStatusText() {
         String status = EyeReminderApp.isPaused() ? "Paused" : "Active";
         toggleText.setText(status);
-        remainingTime.set(Reminder.getRemainder());
+        remainingTime.set(EyeReminderApp.getReminder().getRemainder());
         updateTextColorBasedOnStatus();
         refreshCount();
     }
 
     private void refreshCount() {
-        Reminder.resetCountIfNewDay();
-        reminderCountText.setText(String.valueOf(Reminder.getCount()));
+        EyeReminderApp.getReminder().resetCountIfNewDay();
+        reminderCountText.setText(String.valueOf(EyeReminderApp.getReminder().getCount()));
         StandUpReminder.resetCountIfNewDay();
         standUpCountText.setText(String.valueOf(StandUpReminder.getCount()));
         updateFocusDisplay();
@@ -768,9 +768,9 @@ public class StatusMenuController {
                 ? Math.max(0, fs.getWorkMinutes() - fs.getRemainingSeconds() / 60)
                 : 0;
         int focusMin = FocusSession.getBlocksCompleted() * fs.getWorkMinutes() + partialMin;
-        long nextMs = Reminder.getRemainder();
+        long nextMs = EyeReminderApp.getReminder().getRemainder();
         return new TodaySummaryData(
-                Reminder.getCount(), breaksGoal,
+                EyeReminderApp.getReminder().getCount(), breaksGoal,
                 StandUpReminder.getCount(), suGoal,
                 focusMin, nextMs,
                 ActivityTracker.getSnapshot());
@@ -851,7 +851,7 @@ public class StatusMenuController {
         Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
         prof.putBoolean(AppPrefs.KEY_SILENT, silentNotificationsCheckBox.isSelected());
         prof.putInt(AppPrefs.KEY_INTERVAL, intervalSpinner.getValue());
-        prof.putInt(AppPrefs.KEY_COUNT, Reminder.getCount());
+        prof.putInt(AppPrefs.KEY_COUNT, EyeReminderApp.getReminder().getCount());
         prof.put(AppPrefs.KEY_COUNT_DATE, java.time.LocalDate.now().toString());
         prof.putBoolean(AppPrefs.KEY_STANDUP_ENABLED, standUpEnabledCheckBox.isSelected());
         prof.putInt(AppPrefs.KEY_STANDUP_INTERVAL, standUpIntervalSpinner.getValue());

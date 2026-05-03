@@ -73,9 +73,29 @@ public class HistoryWindow {
     public void show() {
         if (stage == null)
             return;
+        // Re-apply dark/light theme in case the OS theme changed since the
+        // window was constructed (BUG-10).
+        applyCurrentTheme(stage.getScene());
         if (!stage.isShowing()) {
             stage.show();
         }
         stage.toFront();
+    }
+
+    /**
+     * Adds or removes the {@code dark-mode} CSS class on the scene root to match
+     * the current OS theme. Safe to call repeatedly; idempotent.
+     */
+    private static void applyCurrentTheme(Scene scene) {
+        if (scene == null)
+            return;
+        boolean dark = DarkModeDetector.isDarkMode();
+        var classes = scene.getRoot().getStyleClass();
+        if (dark) {
+            if (!classes.contains("dark-mode"))
+                classes.add("dark-mode");
+        } else {
+            classes.remove("dark-mode");
+        }
     }
 }

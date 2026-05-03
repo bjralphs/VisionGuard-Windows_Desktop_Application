@@ -21,7 +21,7 @@ import java.util.TimerTask;
 public class Reminder {
     private Timer timer;
 
-    private static volatile long remainingMs;
+    private volatile long remainingMs;
     /** The transient (possibly snoozed) interval for the current cycle. */
     private volatile long periodInMilliseconds = 20 * 60 * 1000;
     /**
@@ -37,15 +37,15 @@ public class Reminder {
     /**
      * Set inside {@link #tick()} so {@link #isOutsideWorkHours()} is always fresh.
      */
-    static volatile boolean outsideWorkHoursState = false;
+    volatile boolean outsideWorkHoursState = false;
     /**
      * Provides the current wall-clock time. Override in unit tests with a fixed
      * supplier to control the work-hours gate without depending on the real clock.
      */
     static java.util.function.Supplier<LocalTime> clockSupplier = LocalTime::now;
 
-    private static volatile int reminderCount = 0;
-    private static volatile String countDate = java.time.LocalDate.now().toString();
+    private volatile int reminderCount = 0;
+    private volatile String countDate = java.time.LocalDate.now().toString();
 
     // ── Lock-stretch credit (TODO-93) ─────────────────────────────────────────
     /** Incremented each locked tick; reset to 0 on the first unlocked tick. */
@@ -64,21 +64,29 @@ public class Reminder {
 
     // ── Break quality tracking (TODO-96) ──────────────────────────────────────
     /** Breaks that fired normally via the countdown reaching zero. */
-    static volatile int naturalBreakCount = 0;
+    volatile int naturalBreakCount = 0;
     /**
      * Breaks where a screen-lock stretch credit was pending when the break fired.
      */
-    static volatile int lockBreakCount = 0;
+    volatile int lockBreakCount = 0;
     /** Self-reported breaks from the "I just rested" manual reset button. */
-    static volatile int manualBreakCount = 0;
+    volatile int manualBreakCount = 0;
 
     private javafx.scene.image.Image customIcon; // lazy-loaded on first fallback alert
 
     /**
      * Test hook: replace with a side-effect-free lambda in unit tests to avoid
-     * JavaFX/system calls. Defaults to {@link #sendReminderNotification()}.
+     * JavaFX/system calls.
+     *
+     * <p>The production default dispatches {@link #sendReminderNotification()} on
+     * a virtual thread so the one-second {@link Timer} tick is never blocked by
+     * the PowerShell toast subprocess (which can take several seconds on a cold
+     * JVM). Tests override this with a synchronous lambda so assertions are
+     * immediately visible after {@link #tick()} returns.
      */
-    Runnable notifyHook = this::sendReminderNotification;
+    Runnable notifyHook = () -> Thread.ofVirtual()
+            .name("vg-notify")
+            .start(this::sendReminderNotification);
 
     /**
      * For unit tests only: sets the user interval and remaining time without
@@ -100,7 +108,7 @@ public class Reminder {
         remainingMs = snoozeMs;
     }
 
-    public static long getRemainder() {
+    public long getRemainder() {
         return remainingMs;
     }
 
@@ -119,7 +127,7 @@ public class Reminder {
      * @return {@code true} if the gate is active and the current time is outside
      *         the work window.
      */
-    static boolean isOutsideWorkHours() {
+    boolean isOutsideWorkHours() {
         return outsideWorkHoursState;
     }
 
@@ -155,7 +163,7 @@ public class Reminder {
     }
 
     /** Resets the daily counter when the calendar date has changed. */
-    public static void resetCountIfNewDay() {
+    public void resetCountIfNewDay() {
         String today = java.time.LocalDate.now().toString();
         if (!today.equals(countDate)) {
             reminderCount = 0;
@@ -166,24 +174,24 @@ public class Reminder {
         }
     }
 
-    public static int getCount() {
+    public int getCount() {
         return reminderCount;
     }
 
-    public static int getNaturalBreakCount() {
+    public int getNaturalBreakCount() {
         return naturalBreakCount;
     }
 
-    public static int getLockBreakCount() {
+    public int getLockBreakCount() {
         return lockBreakCount;
     }
 
-    public static int getManualBreakCount() {
+    public int getManualBreakCount() {
         return manualBreakCount;
     }
 
     /** Resets all break quality counters — for unit tests only. */
-    static void resetQualityCountsForTest() {
+    void resetQualityCountsForTest() {
         naturalBreakCount = 0;
         lockBreakCount = 0;
         manualBreakCount = 0;
@@ -281,8 +289,15 @@ public class Reminder {
         }
     }
 
+    /**
+     * Re-enables the reminder after a manual disable (tray "Enable Reminder" action).
+     * Restarts the countdown using the user-configured interval ({@link #userIntervalMs});
+     * does NOT reset the interval to the factory default.
+     *
+     * <p>Contrast with {@link #resetTimerToUserInterval()} which resets the
+     * countdown <em>without</em> restarting the underlying {@link Timer}.
+     */
     public void resetTimer() {
-        userIntervalMs = 20 * 60 * 1000;
         periodInMilliseconds = userIntervalMs;
         startReminder();
         EyeReminderApp.setIsPaused(false);

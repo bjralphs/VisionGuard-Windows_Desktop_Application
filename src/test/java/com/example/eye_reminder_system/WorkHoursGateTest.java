@@ -73,7 +73,7 @@ class WorkHoursGateTest {
     void gateDisabled_outsideWorkHoursStateFalse() {
         Reminder.clockSupplier = () -> LocalTime.of(3, 0); // deep night, but gate is off
         reminder.tick();
-        assertFalse(Reminder.isOutsideWorkHours(),
+        assertFalse(reminder.isOutsideWorkHours(),
                 "Gate disabled: outsideWorkHoursState must always be false");
     }
 
@@ -104,7 +104,7 @@ class WorkHoursGateTest {
         reminder.setWorkHours(true, WORK_START, WORK_END);
         Reminder.clockSupplier = () -> LocalTime.of(22, 30);
         reminder.tick(); // should not decrement — should reset to full
-        assertEquals(INTERVAL_MS, Reminder.getRemainder(),
+        assertEquals(INTERVAL_MS, reminder.getRemainder(),
                 "Outside hours: remainingMs must be held at userIntervalMs each tick");
     }
 
@@ -113,7 +113,7 @@ class WorkHoursGateTest {
         reminder.setWorkHours(true, WORK_START, WORK_END);
         Reminder.clockSupplier = () -> LocalTime.of(6, 0);
         reminder.tick();
-        assertTrue(Reminder.isOutsideWorkHours(),
+        assertTrue(reminder.isOutsideWorkHours(),
                 "Outside hours: outsideWorkHoursState must be true");
     }
 
@@ -135,7 +135,7 @@ class WorkHoursGateTest {
         reminder.setWorkHours(true, WORK_START, WORK_END);
         Reminder.clockSupplier = () -> LocalTime.of(12, 0);
         reminder.tick();
-        assertFalse(Reminder.isOutsideWorkHours(),
+        assertFalse(reminder.isOutsideWorkHours(),
                 "Inside hours: outsideWorkHoursState must be false");
     }
 
@@ -194,7 +194,7 @@ class WorkHoursGateTest {
         // First tick outside hours — countdown is reset to INTERVAL_MS (3000)
         Reminder.clockSupplier = () -> LocalTime.of(8, 0);
         reminder.tick();
-        assertEquals(INTERVAL_MS, Reminder.getRemainder(),
+        assertEquals(INTERVAL_MS, reminder.getRemainder(),
                 "Outside hours: countdown must be reset to full interval");
         // Now switch to inside hours — 3 more ticks should exhaust the interval
         Reminder.clockSupplier = () -> LocalTime.of(10, 0);
@@ -213,7 +213,7 @@ class WorkHoursGateTest {
         reminder.tick();
         reminder.tick(); // decrement to 3000
         reminder.resetTimerToUserInterval();
-        assertEquals(5_000, Reminder.getRemainder(),
+        assertEquals(5_000, reminder.getRemainder(),
                 "resetTimerToUserInterval must restore remainingMs to userIntervalMs");
     }
 
@@ -248,7 +248,7 @@ class WorkHoursGateTest {
             reminder.tick();
         assertEquals(1, notifyCount.get(), "First cycle fires once");
         // After the fire, remainingMs should be reset to 5000 again
-        assertEquals(5_000, Reminder.getRemainder(),
+        assertEquals(5_000, reminder.getRemainder(),
                 "After notification, remainingMs must be reset to userIntervalMs (5 s)");
     }
 }
