@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("update")
+@Tag("unit")
 class UpdateVersionTest {
 
     // ── G-3: version injected from filtered properties ────────────────────────

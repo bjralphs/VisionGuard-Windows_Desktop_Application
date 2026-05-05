@@ -8,6 +8,9 @@ import javafx.fxml.FXML;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.HBox;
@@ -21,11 +24,20 @@ import javafx.stage.Stage;
 
 import java.io.File;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class HistoryController {
+
+    private static final Logger LOG = Logger.getLogger(HistoryController.class.getName());
+
+    private static final String RANGE_7 = "7 Days";
+    private static final String RANGE_30 = "30 Days";
+    private static final String RANGE_CUSTOM = "Custom";
 
     @FXML
     private TableView<DayRecord> historyTable;
@@ -39,8 +51,15 @@ public class HistoryController {
     private TableColumn<DayRecord, Integer> focusBlocksColumn;
     @FXML
     private VBox sparklineBox;
+    @FXML
+    private ChoiceBox<String> rangeBox;
+    @FXML
+    private HBox customRangeBox;
+    @FXML
+    private DatePicker fromPicker;
+    @FXML
+    private DatePicker toPicker;
 
-    /** Cached for re-use by the CSV export action. */
     private List<DayRecord> currentDays = Collections.emptyList();
 
     @FXML
@@ -51,54 +70,134 @@ public class HistoryController {
         focusBlocksColumn
                 .setCellValueFactory(cd -> new SimpleIntegerProperty(cd.getValue().getFocusBlocks()).asObject());
         historyTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+
+        rangeBox.setItems(FXCollections.observableArrayList(RANGE_7, RANGE_30, RANGE_CUSTOM));
+        rangeBox.setValue(RANGE_7);
+        fromPicker.setValue(LocalDate.now().minusDays(6));
+        toPicker.setValue(LocalDate.now());
+
+        rangeBox.setOnAction(e -> onRangeChanged());
+        fromPicker.setOnAction(e -> refreshCharts());
+        toPicker.setOnAction(e -> refreshCharts());
+
         refresh();
     }
 
-    /** Records today's partial stats then reloads the table and sparklines. */
+    private void onRangeChanged() {
+        boolean custom = RANGE_CUSTOM.equals(rangeBox.getValue());
+        customRangeBox.setVisible(custom);
+        customRangeBox.setManaged(custom);
+        refreshCharts();
+    }
+
     void refresh() {
         WellnessLog.recordToday();
         currentDays = WellnessLog.loadRecentDays(30);
         historyTable.setItems(FXCollections.observableArrayList(currentDays));
-
-        // Sparklines always show the last 7 calendar days (zeros for missing days)
-        List<DayRecord> week7 = WellnessLog.loadRecentDaysWithZeros(7);
-        drawSparklines(week7);
+        refreshCharts();
     }
 
-    // ── Sparklines ────────────────────────────────────────────────────────────
+    private void refreshCharts() {
+        List<DayRecord> days = loadForRange();
+        int goalPerDay = currentBreakGoal();
+        drawCharts(days, goalPerDay);
+    }
 
-    private void drawSparklines(List<DayRecord> week7) {
+    private List<DayRecord> loadForRange() {
+        String range = rangeBox.getValue();
+        if (RANGE_30.equals(range)) {
+            return WellnessLog.loadRecentDaysWithZeros(30);
+        } else if (RANGE_CUSTOM.equals(range)) {
+            LocalDate from = fromPicker.getValue();
+            LocalDate to = toPicker.getValue();
+            if (from == null || to == null || from.isAfter(to)) {
+                return Collections.emptyList();
+            }
+            return WellnessLog.loadDateRangeWithZeros(from, to);
+        } else {
+            return WellnessLog.loadRecentDaysWithZeros(7);
+        }
+    }
+
+    private static int currentBreakGoal() {
+        try {
+            StatusMenuPrefsAdapter.ProfileSnapshot snap = StatusMenuPrefsAdapter
+                    .loadProfile(AppPrefs.activeProfileName());
+            return StatusMenuPresenter.computeBreaksGoal(snap.interval());
+        } catch (Exception e) {
+            return StatusMenuPresenter.computeBreaksGoal(20);
+        }
+    }
+
+    private void drawCharts(List<DayRecord> days, int goalPerDay) {
         sparklineBox.getChildren().clear();
-
-        int[] standup = week7.stream().mapToInt(DayRecord::getStandUps).toArray();
-        int[] focus = week7.stream().mapToInt(DayRecord::getFocusBlocks).toArray();
-
+        if (days.isEmpty()) {
+            return;
+        }
         sparklineBox.getChildren().addAll(
-                buildStackedEyeBreakRow(week7),
-                buildChartRow("Stand-Ups", standup, AppColors.SUCCESS_GREEN),
-                buildChartRow("Focus Blocks", focus, AppColors.WARNING_AMBER));
+                buildComplianceChart(days, goalPerDay),
+                buildBreakCountChart(days),
+                buildMissedBreaksChart(days, goalPerDay),
+                buildStreakRow(days, goalPerDay),
+                buildStackedEyeBreakRow(days));
     }
 
-    /**
-     * Builds the Eye Breaks sparkline row as a stacked bar showing natural /
-     * lock / manual breakdown (TODO-96). Falls back to a plain solid bar for
-     * days recorded before quality tracking was added (all breakdown fields zero).
-     *
-     * <p>
-     * Segment colours:
-     * <ul>
-     * <li>Bottom — natural breaks (cyan, {@link AppColors#ACCENT_CYAN})</li>
-     * <li>Middle — lock-credit breaks (amber, {@link AppColors#WARNING_AMBER})</li>
-     * <li>Top — manual "I just rested" breaks (green,
-     * {@link AppColors#SUCCESS_GREEN})</li>
-     * </ul>
-     */
-    private static HBox buildStackedEyeBreakRow(List<DayRecord> week7) {
+    private static HBox buildComplianceChart(List<DayRecord> days, int goalPerDay) {
+        int[] values = days.stream().mapToInt(DayRecord::getEyeBreaks).toArray();
+        int max = Math.max(goalPerDay, Arrays.stream(values).max().orElse(0));
+        return buildColoredBarChart("Break Compliance", values, max, goalPerDay);
+    }
+
+    private static HBox buildBreakCountChart(List<DayRecord> days) {
+        int[] values = days.stream().mapToInt(DayRecord::getEyeBreaks).toArray();
+        return buildChartRow("Eye Breaks", values, AppColors.ACCENT_CYAN);
+    }
+
+    private static HBox buildMissedBreaksChart(List<DayRecord> days, int goalPerDay) {
+        int[] values = days.stream()
+                .mapToInt(d -> Math.max(0, goalPerDay - d.getEyeBreaks()))
+                .toArray();
+        return buildChartRow("Missed Breaks", values, Color.web("#E53935"));
+    }
+
+    private static HBox buildStreakRow(List<DayRecord> days, int goalPerDay) {
+        int streak = 0;
+        for (int i = days.size() - 1; i >= 0; i--) {
+            if (days.get(i).getEyeBreaks() >= goalPerDay) {
+                streak++;
+            } else {
+                break;
+            }
+        }
+        HBox row = new HBox(8);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(2, 0, 2, 4));
+
+        Text lbl = new Text("Current Streak");
+        lbl.setFont(Font.font(12));
+        lbl.setFill(AppColors.LABEL_MUTED);
+        VBox lblBox = new VBox(lbl);
+        lblBox.setPrefWidth(102);
+        lblBox.setAlignment(Pos.CENTER_LEFT);
+        row.getChildren().add(lblBox);
+
+        String streakText = streak + (streak == 1 ? " day" : " days");
+        Color streakColor = streak >= 7 ? AppColors.SUCCESS_GREEN
+                : streak >= 3 ? AppColors.WARNING_AMBER
+                        : AppColors.LABEL_MUTED;
+        Label streakLabel = new Label(streakText);
+        streakLabel.setFont(Font.font(14));
+        streakLabel.setTextFill(streakColor);
+        row.getChildren().add(streakLabel);
+        return row;
+    }
+
+    private static HBox buildColoredBarChart(String label, int[] values, int max, int goal) {
         HBox row = new HBox(4);
         row.setAlignment(Pos.BOTTOM_LEFT);
         row.setPadding(new Insets(2, 0, 2, 4));
 
-        Text lbl = new Text("Eye Breaks");
+        Text lbl = new Text(label);
         lbl.setFont(Font.font(12));
         lbl.setFill(AppColors.LABEL_MUTED);
         VBox lblBox = new VBox(lbl);
@@ -107,64 +206,22 @@ public class HistoryController {
         lblBox.setAlignment(Pos.BOTTOM_LEFT);
         row.getChildren().add(lblBox);
 
-        // Effective total per day: use breakdown sum if available, else eyeBreaks
-        int max = week7.stream()
-                .mapToInt(d -> {
-                    int s = d.getNaturalBreaks() + d.getLockBreaks() + d.getManualBreaks();
-                    return s > 0 ? s : d.getEyeBreaks();
-                })
-                .max().orElse(0);
+        for (int i = 0; i < values.length; i++) {
+            int v = values[i];
+            Color color = v >= goal ? AppColors.SUCCESS_GREEN : Color.web("#E53935");
+            double h = SparklineHelper.normalizeBarHeight(v, max);
+            Rectangle bar = new Rectangle(32, h, color);
+            bar.setArcWidth(3);
+            bar.setArcHeight(3);
+            bar.setAccessibleText(label + " day " + (i + 1) + ": " + v + " / " + goal);
 
-        for (int i = 0; i < week7.size(); i++) {
-            DayRecord day = week7.get(i);
-            int nat = day.getNaturalBreaks();
-            int lock = day.getLockBreaks();
-            int man = day.getManualBreaks();
-            int breakdown = nat + lock + man;
-            int total = breakdown > 0 ? breakdown : day.getEyeBreaks();
-
-            VBox barWrapper = new VBox();
+            VBox barWrapper = new VBox(bar);
             barWrapper.setPrefWidth(34);
             barWrapper.setPrefHeight(SparklineHelper.MAX_BAR_HEIGHT);
             barWrapper.setAlignment(Pos.BOTTOM_CENTER);
-
-            if (total == 0) {
-                // Zero-height placeholder so column width is maintained
-                Rectangle placeholder = new Rectangle(32, 0);
-                barWrapper.getChildren().add(placeholder);
-            } else if (breakdown == 0) {
-                // Legacy data (no quality breakdown): solid cyan bar
-                double h = SparklineHelper.normalizeBarHeight(total, max);
-                Rectangle bar = new Rectangle(32, h, AppColors.ACCENT_CYAN);
-                bar.setArcWidth(3);
-                bar.setArcHeight(3);
-                bar.setAccessibleText("Eye Breaks — day " + (i + 1) + ": " + total);
-                barWrapper.getChildren().add(bar);
-            } else {
-                // Stacked bar: VBox is top-to-bottom, BOTTOM_CENTER alignment.
-                // Render order: manual (top) → lock (middle) → natural (bottom).
-                double totalH = SparklineHelper.normalizeBarHeight(total, max);
-                double natH = totalH * nat / total;
-                double lockH = totalH * lock / total;
-                double manH = totalH * man / total;
-
-                Rectangle manBar = stackSegment(32, manH, AppColors.SUCCESS_GREEN);
-                Rectangle lockBar = stackSegment(32, lockH, AppColors.WARNING_AMBER);
-                Rectangle natBar = stackSegment(32, natH, AppColors.ACCENT_CYAN);
-
-                manBar.setAccessibleText("Eye Breaks day " + (i + 1) + ": manual " + man);
-                lockBar.setAccessibleText("Eye Breaks day " + (i + 1) + ": lock " + lock);
-                natBar.setAccessibleText("Eye Breaks day " + (i + 1) + ": natural " + nat);
-
-                barWrapper.getChildren().addAll(manBar, lockBar, natBar);
-            }
             row.getChildren().add(barWrapper);
         }
         return row;
-    }
-
-    private static Rectangle stackSegment(double width, double height, Color color) {
-        return new Rectangle(width, Math.max(0, height), color);
     }
 
     private static HBox buildChartRow(String label, int[] values, Color barColor) {
@@ -172,7 +229,6 @@ public class HistoryController {
         row.setAlignment(Pos.BOTTOM_LEFT);
         row.setPadding(new Insets(2, 0, 2, 4));
 
-        // Row label — fixed-width box so bars all start at the same x
         Text lbl = new Text(label);
         lbl.setFont(Font.font(12));
         lbl.setFill(AppColors.LABEL_MUTED);
@@ -189,7 +245,7 @@ public class HistoryController {
             Rectangle bar = new Rectangle(32, h, barColor);
             bar.setArcWidth(3);
             bar.setArcHeight(3);
-            bar.setAccessibleText(label + " — day " + (i + 1) + ": " + v);
+            bar.setAccessibleText(label + " day " + (i + 1) + ": " + v);
 
             VBox barWrapper = new VBox(bar);
             barWrapper.setPrefWidth(34);
@@ -200,7 +256,73 @@ public class HistoryController {
         return row;
     }
 
-    // ── Actions ───────────────────────────────────────────────────────────────
+    private static HBox buildStackedEyeBreakRow(List<DayRecord> days) {
+        HBox row = new HBox(4);
+        row.setAlignment(Pos.BOTTOM_LEFT);
+        row.setPadding(new Insets(2, 0, 2, 4));
+
+        Text lbl = new Text("Break Quality");
+        lbl.setFont(Font.font(12));
+        lbl.setFill(AppColors.LABEL_MUTED);
+        VBox lblBox = new VBox(lbl);
+        lblBox.setPrefWidth(102);
+        lblBox.setPrefHeight(SparklineHelper.MAX_BAR_HEIGHT);
+        lblBox.setAlignment(Pos.BOTTOM_LEFT);
+        row.getChildren().add(lblBox);
+
+        int max = days.stream()
+                .mapToInt(d -> {
+                    int s = d.getNaturalBreaks() + d.getLockBreaks() + d.getManualBreaks();
+                    return s > 0 ? s : d.getEyeBreaks();
+                })
+                .max().orElse(0);
+
+        for (int i = 0; i < days.size(); i++) {
+            DayRecord day = days.get(i);
+            int nat = day.getNaturalBreaks();
+            int lock = day.getLockBreaks();
+            int man = day.getManualBreaks();
+            int breakdown = nat + lock + man;
+            int total = breakdown > 0 ? breakdown : day.getEyeBreaks();
+
+            VBox barWrapper = new VBox();
+            barWrapper.setPrefWidth(34);
+            barWrapper.setPrefHeight(SparklineHelper.MAX_BAR_HEIGHT);
+            barWrapper.setAlignment(Pos.BOTTOM_CENTER);
+
+            if (total == 0) {
+                barWrapper.getChildren().add(new Rectangle(32, 0));
+            } else if (breakdown == 0) {
+                double h = SparklineHelper.normalizeBarHeight(total, max);
+                Rectangle bar = new Rectangle(32, h, AppColors.ACCENT_CYAN);
+                bar.setArcWidth(3);
+                bar.setArcHeight(3);
+                bar.setAccessibleText("Break Quality day " + (i + 1) + ": " + total);
+                barWrapper.getChildren().add(bar);
+            } else {
+                double totalH = SparklineHelper.normalizeBarHeight(total, max);
+                double natH = totalH * nat / total;
+                double lockH = totalH * lock / total;
+                double manH = totalH * man / total;
+
+                Rectangle manBar = stackSegment(32, manH, AppColors.SUCCESS_GREEN);
+                Rectangle lockBar = stackSegment(32, lockH, AppColors.WARNING_AMBER);
+                Rectangle natBar = stackSegment(32, natH, AppColors.ACCENT_CYAN);
+
+                manBar.setAccessibleText("Break Quality day " + (i + 1) + ": manual " + man);
+                lockBar.setAccessibleText("Break Quality day " + (i + 1) + ": lock " + lock);
+                natBar.setAccessibleText("Break Quality day " + (i + 1) + ": natural " + nat);
+
+                barWrapper.getChildren().addAll(manBar, lockBar, natBar);
+            }
+            row.getChildren().add(barWrapper);
+        }
+        return row;
+    }
+
+    private static Rectangle stackSegment(double width, double height, Color color) {
+        return new Rectangle(width, Math.max(0, height), color);
+    }
 
     @FXML
     private void handleExportCsv() {
@@ -218,7 +340,27 @@ public class HistoryController {
         try {
             CsvExporter.toFile(currentDays, file);
         } catch (IOException e) {
-            System.err.println("CSV export failed: " + e.getMessage());
+            LOG.log(Level.WARNING, "CSV export failed", e);
+        }
+    }
+
+    @FXML
+    private void handleExportJson() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Export Wellness History as JSON");
+        fc.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("JSON files (*.json)", "*.json"));
+        fc.setInitialFileName("wellness-history.json");
+
+        Stage stage = (Stage) historyTable.getScene().getWindow();
+        File file = fc.showSaveDialog(stage);
+        if (file == null)
+            return;
+
+        try {
+            JsonExporter.toFile(currentDays, file);
+        } catch (IOException e) {
+            LOG.log(Level.WARNING, "JSON export failed", e);
         }
     }
 

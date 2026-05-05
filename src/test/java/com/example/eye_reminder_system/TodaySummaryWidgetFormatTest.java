@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * so it can be exercised directly without a running FX toolkit.
  */
 @Tag("wellness")
+@Tag("unit")
 class TodaySummaryWidgetFormatTest {
 
     @Test

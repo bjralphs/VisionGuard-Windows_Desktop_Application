@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@link WellnessLog#loadRecentDaysWithZeros(int)}.
  */
 @Tag("wellness")
+@Tag("unit")
 class WellnessTrendsTest {
 
     @BeforeEach
@@ -94,39 +95,84 @@ class WellnessTrendsTest {
 
     // ── CsvExporter ───────────────────────────────────────────────────────────
 
+    // ── CsvExporter — header & column order ─────────────────────────────────
+
+    static final String EXPECTED_HEADER = "Date,Eye Breaks,Natural Breaks,Lock Breaks,Manual Breaks,Stand-Ups,Focus Blocks\n";
+
     @Test
     void csv_emptyList_onlyHeader() {
         String csv = CsvExporter.toCsv(List.of());
-        assertEquals("Date,Eye Breaks,Stand-Ups,Focus Blocks\n", csv);
+        assertEquals(EXPECTED_HEADER, csv);
     }
 
     @Test
-    void csv_singleRecord_correctFormat() {
+    void csv_singleRecord_legacyConstructor_zeroQualityColumns() {
+        // Legacy 3-arg constructor sets naturalBreaks/lockBreaks/manualBreaks = 0
         DayRecord r = new DayRecord("2026-04-29", 8, 4, 3);
         String csv = CsvExporter.toCsv(List.of(r));
-        assertTrue(csv.startsWith("Date,Eye Breaks,Stand-Ups,Focus Blocks\n"));
-        assertTrue(csv.contains("2026-04-29,8,4,3\n"));
+        assertTrue(csv.startsWith(EXPECTED_HEADER),
+                "Header must include all 7 columns");
+        // column order: date, eyeBreaks, naturalBreaks(0), lockBreaks(0),
+        // manualBreaks(0), standUps, focusBlocks
+        assertTrue(csv.contains("2026-04-29,8,0,0,0,4,3\n"),
+                "Legacy DayRecord must write 0 for all three quality columns");
+    }
+
+    @Test
+    void csv_singleRecord_withBreakQualityData() {
+        // 7-arg constructor — all quality columns populated
+        DayRecord r = new DayRecord("2026-05-04", 10, 3, 2, 6, 3, 1);
+        String csv = CsvExporter.toCsv(List.of(r));
+        assertTrue(csv.startsWith(EXPECTED_HEADER),
+                "Header must include all 7 columns");
+        assertTrue(csv.contains("2026-05-04,10,6,3,1,3,2\n"),
+                "Break-quality columns must appear between Eye Breaks and Stand-Ups");
+    }
+
+    @Test
+    void csv_breakQualityColumns_allNonZero() {
+        DayRecord r = new DayRecord("2026-01-15", 9, 4, 1, 5, 2, 2);
+        String csv = CsvExporter.toCsv(List.of(r));
+        assertAll(
+                () -> assertTrue(csv.contains("Natural Breaks"), "Header must contain 'Natural Breaks'"),
+                () -> assertTrue(csv.contains("Lock Breaks"), "Header must contain 'Lock Breaks'"),
+                () -> assertTrue(csv.contains("Manual Breaks"), "Header must contain 'Manual Breaks'"),
+                () -> assertTrue(csv.contains("2026-01-15,9,5,2,2,4,1\n"),
+                        "Row must list naturalBreaks=5, lockBreaks=2, manualBreaks=2"));
     }
 
     @Test
     void csv_multipleRecords_allPresent() {
         List<DayRecord> days = List.of(
-                new DayRecord("2026-04-29", 5, 3, 2),
-                new DayRecord("2026-04-28", 3, 1, 1));
+                new DayRecord("2026-04-29", 5, 3, 2, 3, 1, 1),
+                new DayRecord("2026-04-28", 3, 1, 1, 2, 1, 0));
         String csv = CsvExporter.toCsv(days);
-        assertTrue(csv.contains("2026-04-29,5,3,2\n"));
-        assertTrue(csv.contains("2026-04-28,3,1,1\n"));
+        // date, eyeBreaks, natural, lock, manual, standUps, focusBlocks
+        assertTrue(csv.contains("2026-04-29,5,3,1,1,3,2\n"));
+        assertTrue(csv.contains("2026-04-28,3,2,1,0,1,1\n"));
     }
 
     @Test
     void csv_toFile_writesCorrectContent(@TempDir java.nio.file.Path dir) throws Exception {
         File file = dir.resolve("export.csv").toFile();
-        DayRecord r = new DayRecord("2026-04-29", 7, 2, 1);
+        DayRecord r = new DayRecord("2026-04-29", 7, 2, 1, 4, 2, 1);
         CsvExporter.toFile(List.of(r), file);
         String content = Files.readString(file.toPath());
-        assertTrue(content.contains("Date,Eye Breaks,Stand-Ups,Focus Blocks"));
-        assertTrue(content.contains("2026-04-29,7,2,1"));
+        assertTrue(
+                content.startsWith("Date,Eye Breaks,Natural Breaks,Lock Breaks,Manual Breaks,Stand-Ups,Focus Blocks"));
+        assertTrue(content.contains("2026-04-29,7,4,2,1,2,1"));
     }
+
+    @Test
+    void csv_sevenColumns_perRow() {
+        DayRecord r = new DayRecord("2026-05-04", 3, 1, 2, 2, 0, 1);
+        String csv = CsvExporter.toCsv(List.of(r));
+        String dataRow = csv.lines().skip(1).findFirst().orElse("");
+        assertEquals(6, dataRow.chars().filter(c -> c == ',').count(),
+                "Each data row must have exactly 6 commas (7 columns)");
+    }
+
+    // ── CsvExporter — RFC 4180 escaping ──────────────────────────────────────
 
     @Test
     void csv_dateContainingComma_isQuoted() {
@@ -145,6 +191,15 @@ class WellnessTrendsTest {
         String csv = CsvExporter.toCsv(List.of(r));
         assertTrue(csv.contains("\"say\"\"hi\"\"\""),
                 "Date field containing '\"' must be double-quoted and internal quotes doubled");
+    }
+
+    @Test
+    void csv_dateContainingNewline_isQuoted() {
+        // RFC 4180: fields containing newlines must be double-quoted.
+        DayRecord r = new DayRecord("line1\nline2", 1, 0, 0);
+        String csv = CsvExporter.toCsv(List.of(r));
+        assertTrue(csv.contains("\"line1\nline2\""),
+                "Date field containing newline must be quoted per RFC 4180");
     }
 
     // ── WellnessLog.loadRecentDaysWithZeros ───────────────────────────────────

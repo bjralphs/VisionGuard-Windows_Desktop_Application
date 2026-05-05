@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * single-instance guard in {@link EyeReminderApp}.
  */
 @Tag("platform")
+@Tag("integration")
 class ReliabilityTest {
 
     // ── PlatformServices.isStartupOnLogin() ──────────────────────────────────

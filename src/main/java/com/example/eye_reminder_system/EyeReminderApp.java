@@ -13,9 +13,12 @@ import java.net.BindException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.LocalTime;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class EyeReminderApp extends Application {
+
+    private static final Logger LOG = Logger.getLogger(EyeReminderApp.class.getName());
 
     private static final String ICON_PATH = "icon-16.png";
 
@@ -40,7 +43,7 @@ public class EyeReminderApp extends Application {
     private static ScreenDimmer screenDimmer;
     private static FocusSession focusSession;
 
-    /** Tray icon image variants for the state badge (TODO-83). */
+    /** Tray icon image variants for the state badge. */
     private static java.awt.Image normalIcon;
     private static java.awt.Image warmIcon;
     private static java.awt.Image offIcon;
@@ -50,7 +53,7 @@ public class EyeReminderApp extends Application {
      */
     private static MenuItem[] presetTrayItems;
 
-    /** App-exemption submenu (TODO-88) — rebuilt whenever the list changes. */
+    /** App-exemption submenu — rebuilt whenever the list changes. */
     private static PopupMenu appExemptMenu;
     /** App-exemption list shared between the tray and the ScreenDimmer. */
     private static AppExemptionList aelForTray;
@@ -125,6 +128,11 @@ public class EyeReminderApp extends Application {
             }
         });
         appExemptMenu.add(addCurItem);
+        // Keep the status-panel exemption ListView in sync with tray-side mutations.
+        // AppExemptionList.getAll() reads from the prefs backing store on every call,
+        // so refreshing the controller's view is sufficient regardless of which
+        // AppExemptionList instance last wrote the change.
+        javafx.application.Platform.runLater(StatusMenuController::refreshExemptionListFromPrefs);
     }
 
     /**
@@ -137,6 +145,7 @@ public class EyeReminderApp extends Application {
     public static void syncPreset(String activeName) {
         updatePresetCheckmarks(activeName);
         updateTrayIconBadge();
+        Platform.runLater(() -> StatusMenuController.setActivePreset(activeName));
     }
 
     /**
@@ -229,7 +238,8 @@ public class EyeReminderApp extends Application {
         } catch (BindException e) {
             Logger.getLogger(EyeReminderApp.class.getName())
                     .info("VisionGuard is already running (port " + INSTANCE_PORT
-                            + " in use) — this instance will exit.");
+                            + " in use) — signalling running instance to come to front.");
+            notifyRunningInstance();
             System.exit(0);
         } catch (Exception e) {
             Logger.getLogger(EyeReminderApp.class.getName())
@@ -252,7 +262,7 @@ public class EyeReminderApp extends Application {
     @Override
     public void start(Stage primaryStage) throws Exception {
         if (!SystemTray.isSupported()) {
-            System.out.println("SystemTray is not supported");
+            LOG.warning("SystemTray is not supported");
             Platform.exit();
         }
         createTrayIcon(primaryStage); // Add to Tray Icon
@@ -277,53 +287,113 @@ public class EyeReminderApp extends Application {
 
         // Screen dimmer — load saved settings and start if enabled
         screenDimmer = new ScreenDimmer();
-        java.util.prefs.Preferences dimProf = AppPrefs.profile(AppPrefs.activeProfileName());
-        boolean dimEnabled = dimProf.getBoolean(AppPrefs.KEY_DIMMER_ENABLED, false);
-        int dimBrightness = dimProf.getInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, 100);
-        int dimWarmth = dimProf.getInt(AppPrefs.KEY_DIMMER_WARMTH, 30);
+        boolean dimEnabled = prof.getBoolean(AppPrefs.KEY_DIMMER_ENABLED, false);
+        int dimBrightness = prof.getInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, 100);
+        int dimWarmth = prof.getInt(AppPrefs.KEY_DIMMER_WARMTH, 30);
         screenDimmer.setEnabled(dimEnabled);
         screenDimmer.setBrightness(dimBrightness);
         screenDimmer.setWarmth(dimWarmth);
         screenDimmer.setTimes(
-                ScreenDimmer.parseTime(dimProf.get(AppPrefs.KEY_DIMMER_SUNRISE, "06:00"),
+                ScreenDimmer.parseTime(prof.get(AppPrefs.KEY_DIMMER_SUNRISE, "06:00"),
                         java.time.LocalTime.of(6, 0)),
-                ScreenDimmer.parseTime(dimProf.get(AppPrefs.KEY_DIMMER_SUNSET, "20:00"),
+                ScreenDimmer.parseTime(prof.get(AppPrefs.KEY_DIMMER_SUNSET, "20:00"),
                         java.time.LocalTime.of(20, 0)),
-                ScreenDimmer.parseTime(dimProf.get(AppPrefs.KEY_DIMMER_NIGHT_START, "22:00"),
+                ScreenDimmer.parseTime(prof.get(AppPrefs.KEY_DIMMER_NIGHT_START, "22:00"),
                         java.time.LocalTime.of(22, 0)));
         screenDimmer.start();
 
         // v8.2 Smart-Disable — wire fullscreen flag and exemption list
-        boolean dimDisableFs = dimProf.getBoolean(AppPrefs.KEY_DIMMER_DISABLE_FULLSCREEN, false);
+        boolean dimDisableFs = prof.getBoolean(AppPrefs.KEY_DIMMER_DISABLE_FULLSCREEN, false);
         screenDimmer.setDisableForFullscreen(dimDisableFs);
         screenDimmer.setExemptionList(
                 new AppExemptionList(AppPrefs.root().node(AppExemptionList.NODE_NAME)));
 
         // Focus session — load saved durations (session state is not persisted)
         focusSession = new FocusSession();
-        java.util.prefs.Preferences focProf = AppPrefs.profile(AppPrefs.activeProfileName());
-        focusSession.setWorkMinutes(focProf.getInt(AppPrefs.KEY_FOCUS_WORK_MINUTES, 25));
-        focusSession.setBreakMinutes(focProf.getInt(AppPrefs.KEY_FOCUS_BREAK_MINUTES, 5));
-        FocusSession.setBlocksCompleted(
-                focProf.getInt(AppPrefs.KEY_FOCUS_BLOCKS_COUNT, 0),
-                focProf.get(AppPrefs.KEY_FOCUS_BLOCKS_DATE, ""));
-        FocusSession.resetCountIfNewDay();
+        focusSession.setWorkMinutes(prof.getInt(AppPrefs.KEY_FOCUS_WORK_MINUTES, 25));
+        focusSession.setBreakMinutes(prof.getInt(AppPrefs.KEY_FOCUS_BREAK_MINUTES, 5));
+        focusSession.setBlocksCompleted(
+                prof.getInt(AppPrefs.KEY_FOCUS_BLOCKS_COUNT, 0),
+                prof.get(AppPrefs.KEY_FOCUS_BLOCKS_DATE, ""));
+        focusSession.resetCountIfNewDay();
 
         // Global hotkeys — start if enabled in the active profile
         hotkeyService = new GlobalHotkeyService();
-        java.util.prefs.Preferences hkProf = AppPrefs.profile(AppPrefs.activeProfileName());
-        if (hkProf.getBoolean(AppPrefs.KEY_DIMMER_HOTKEYS_ENABLED, true)) {
+        if (prof.getBoolean(AppPrefs.KEY_DIMMER_HOTKEYS_ENABLED, true)) {
             hotkeyService.start();
         }
 
         // Bedtime reminder — start the background checker if enabled
-        boolean btEnabled = hkProf.getBoolean(AppPrefs.KEY_BEDTIME_ENABLED, false);
-        String btTime = hkProf.get(AppPrefs.KEY_BEDTIME_TIME, "22:30");
+        boolean btEnabled = prof.getBoolean(AppPrefs.KEY_BEDTIME_ENABLED, false);
+        String btTime = prof.get(AppPrefs.KEY_BEDTIME_TIME, "22:30");
         BedtimeChecker.setEnabled(btEnabled);
         BedtimeChecker.setBedtimeString(btTime);
         // Do NOT start BedtimeChecker here — tray icon is not yet created and
         // notifications cannot be shown. createTrayIcon() calls start(trayIcon)
         // once the tray is ready.
+
+        // Listen for signals from subsequently-launched VisionGuard processes
+        // (bring-to-front on second launch).
+        startBringToFrontListener();
+    }
+
+    /**
+     * Signals the already-running VisionGuard instance to bring its status
+     * window to the front. Called from {@link #main} when a second launch is
+     * detected (i.e. {@link #INSTANCE_PORT} is already bound).
+     *
+     * <p>
+     * Connects to the loopback server socket held by the running instance,
+     * writes the one-byte {@code SHOW_SIGNAL} (value {@code 1}), then returns.
+     * If the connection fails (e.g. the running instance has not yet started
+     * its listener), the failure is logged at INFO level and this method
+     * returns normally — the caller will still call {@link System#exit}.
+     */
+    static void notifyRunningInstance() {
+        try (java.net.Socket sock = new java.net.Socket()) {
+            sock.connect(
+                    new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), INSTANCE_PORT),
+                    500 /* ms timeout */);
+            sock.getOutputStream().write(1);
+        } catch (Exception e) {
+            LOG.info("Could not signal running instance: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Starts a daemon thread that accepts one-byte SHOW signals from
+     * subsequently-launched VisionGuard processes and brings the status window
+     * to the front on the JavaFX Application Thread.
+     *
+     * <p>
+     * Must be called from {@link #start} after the JavaFX runtime is
+     * initialised so that {@link StatusMenu#getInstance()} can safely create
+     * the window.
+     *
+     * <p>
+     * The thread exits cleanly when {@link #instanceLock} is closed
+     * during application shutdown.
+     */
+    private static void startBringToFrontListener() {
+        Thread t = new Thread(() -> {
+            while (instanceLock != null && !instanceLock.isClosed()) {
+                try {
+                    try (java.net.Socket client = instanceLock.accept()) {
+                        int signal = client.getInputStream().read();
+                        if (signal == 1) {
+                            Platform.runLater(() -> StatusMenu.getInstance().show());
+                        }
+                    }
+                } catch (java.net.SocketException e) {
+                    // Socket closed during shutdown — expected exit path
+                    break;
+                } catch (Exception e) {
+                    LOG.warning("Bring-to-front listener error: " + e.getMessage());
+                }
+            }
+        }, "vg-instance-listener");
+        t.setDaemon(true);
+        t.start();
     }
 
     private void createTrayIcon(final Stage stage) {
@@ -335,7 +405,7 @@ public class EyeReminderApp extends Application {
             Image image = Toolkit.getDefaultToolkit().getImage(getClass().getClassLoader().getResource(ICON_PATH));
             trayIcon = new TrayIcon(image);
 
-            // Load icon variants for the state badge (TODO-83)
+            // Load icon variants for the state badge
             normalIcon = image;
             try (var stream = getClass().getClassLoader().getResourceAsStream(ICON_PATH)) {
                 if (stream != null) {
@@ -408,7 +478,7 @@ public class EyeReminderApp extends Application {
                     screenDimmer.pauseFor(30);
             });
 
-            // ── Screen Filter submenu (TODO-82) ───────────────────────────────
+            // ── Screen Filter submenu ──────────────────────────────────────────────────
             PopupMenu screenFilterMenu = new PopupMenu("Screen Filter");
 
             // Preset items (Daytime / Evening / Night / Movie Mode)
@@ -443,6 +513,8 @@ public class EyeReminderApp extends Application {
                     screenDimmer.applyNow();
                     AppPrefs.profile(AppPrefs.activeProfileName())
                             .putInt(AppPrefs.KEY_DIMMER_WARMTH, screenDimmer.getWarmth());
+                    AppPrefs.profile(AppPrefs.activeProfileName())
+                            .put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName());
                     syncPreset("Custom");
                 }
             });
@@ -453,6 +525,8 @@ public class EyeReminderApp extends Application {
                     screenDimmer.applyNow();
                     AppPrefs.profile(AppPrefs.activeProfileName())
                             .putInt(AppPrefs.KEY_DIMMER_WARMTH, screenDimmer.getWarmth());
+                    AppPrefs.profile(AppPrefs.activeProfileName())
+                            .put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName());
                     syncPreset("Custom");
                 }
             });
@@ -463,6 +537,8 @@ public class EyeReminderApp extends Application {
                     screenDimmer.applyNow();
                     AppPrefs.profile(AppPrefs.activeProfileName())
                             .putInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, screenDimmer.getBrightness());
+                    AppPrefs.profile(AppPrefs.activeProfileName())
+                            .put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName());
                     syncPreset("Custom");
                 }
             });
@@ -473,6 +549,8 @@ public class EyeReminderApp extends Application {
                     screenDimmer.applyNow();
                     AppPrefs.profile(AppPrefs.activeProfileName())
                             .putInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, screenDimmer.getBrightness());
+                    AppPrefs.profile(AppPrefs.activeProfileName())
+                            .put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName());
                     syncPreset("Custom");
                 }
             });
@@ -513,7 +591,7 @@ public class EyeReminderApp extends Application {
             disableFilterMenu.add(dfSunrise);
             screenFilterMenu.add(disableFilterMenu);
 
-            // ── App-exemption submenu (TODO-88) ──────────────────────────────────────
+            // ── App-exemption submenu ──────────────────────────────────────────────────
             appExemptMenu = new PopupMenu("Disable When Using\u2026");
             aelForTray = new AppExemptionList(
                     AppPrefs.root().node(AppExemptionList.NODE_NAME));
@@ -570,8 +648,7 @@ public class EyeReminderApp extends Application {
                 StartupTimer.warnIfSlow(1500); // NFR: startup ≤ 1.5 s
                 StartupTimer.warnIfHeavy(100L * 1024L * 1024L); // NFR: heap ≤ 100 MB
             } catch (AWTException e) {
-                System.err.println("Unable to setup tray icon: " + e.getMessage());
-                e.printStackTrace();
+                LOG.log(Level.WARNING, "Unable to setup tray icon", e);
             }
 
             // Create a MouseListener for the TrayIcon

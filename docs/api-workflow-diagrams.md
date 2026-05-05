@@ -1,6 +1,6 @@
 # API & Workflow Diagrams — VisionGuard
 
-**Version**: 10.1  
+**Version**: 10.15  
 **Date**: May 2026
 
 ---
@@ -127,17 +127,26 @@ public class WellnessLog {
     void flush()                    // explicit persist (called on shutdown)
 
     // Read
-    List<DayRecord> loadRecentDaysWithZeros(int days)  // fills gaps with zeros
+    List<DayRecord> loadRecentDaysWithZeros(int days)              // fills gaps with zeros
+    List<DayRecord> loadDateRangeWithZeros(LocalDate from, LocalDate to)  // added K-05; fills gaps with zeros
+}
 
-    // DayRecord schema
-    record DayRecord(
-        LocalDate date,
-        int naturalBreaks,
-        int lockBreaks,
-        int manualBreaks,
-        int standUps,
-        int focusSessions
-    ) {}
+// DayRecord — standalone immutable class
+public final class DayRecord {
+    String date;        // ISO-8601 (yyyy-MM-dd)
+    int eyeBreaks;      // total eye breaks for the day
+    int standUps;
+    int focusBlocks;
+    // Break-quality breakdown (added v10.8; zero for pre-v10.8 records)
+    int naturalBreaks;  // normal countdown fires
+    int lockBreaks;     // screen-lock stretch credits
+    int manualBreaks;   // "I just rested" manual breaks
+
+    // Full 7-arg constructor
+    DayRecord(String date, int eyeBreaks, int standUps, int focusBlocks,
+              int naturalBreaks, int lockBreaks, int manualBreaks)
+    // Backward-compatible 4-arg constructor (breakdown fields default to zero)
+    DayRecord(String date, int eyeBreaks, int standUps, int focusBlocks)
 }
 ```
 
@@ -154,6 +163,37 @@ public interface PlatformServices {
     // Runtime selector
     // PlatformServicesFactory.get() → WindowsPlatformServices (production)
     //                               → MockPlatformServices (test)
+}
+```
+
+### 1.6 JsonExporter
+
+Added in K-06.
+
+```java
+public final class JsonExporter {
+
+    // Serialise DayRecord list to a JSON array string
+    static String toJson(List<DayRecord> days)
+
+    // Write JSON array to file
+    static void toFile(List<DayRecord> days, File file) throws IOException
+
+    // Output schema (one object per day, ordered by caller’s list order):
+    // [
+    //   {
+    //     "date": "2026-01-15",
+    //     "eyeBreaks": 8,
+    //     "naturalBreaks": 5,
+    //     "lockBreaks": 2,
+    //     "manualBreaks": 1,
+    //     "standUps": 4,
+    //     "focusBlocks": 3
+    //   }, ...
+    // ]
+    //
+    // Days recorded before v10.8 have naturalBreaks/lockBreaks/manualBreaks = 0.
+    // jsonEscape() handles all RFC 8259 control characters (\n, \t, \\, ", U+0000–U+001F).
 }
 ```
 

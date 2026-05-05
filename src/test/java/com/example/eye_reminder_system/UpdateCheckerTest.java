@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("update")
+@Tag("unit")
 class UpdateCheckerTest {
 
     // ── parseTagName ──────────────────────────────────────────────────────────
@@ -97,5 +98,41 @@ class UpdateCheckerTest {
     void isNewer_preReleaseTagOlderBaseIsNotNewer() {
         assertFalse(UpdateChecker.isNewer("1.0-beta", "1.1.0"),
                 "Pre-release tag with lower base must not be newer");
+    }
+
+    // ── Two-component vs three-component version strings ──────────────────────
+
+    @Test
+    void isNewer_twoVsThreeComponent_equalBase_returnsFalse() {
+        // "1.0" must equal "1.0.0" — the missing component defaults to 0
+        assertFalse(UpdateChecker.isNewer("1.0", "1.0.0"),
+                "\"1.0\" must be treated as equal to \"1.0.0\"");
+        assertFalse(UpdateChecker.isNewer("1.0.0", "1.0"),
+                "\"1.0.0\" must be treated as equal to \"1.0\"");
+    }
+
+    @Test
+    void isNewer_twoVsThreeComponent_tagHasHigherMinor_returnsTrue() {
+        assertTrue(UpdateChecker.isNewer("1.1", "1.0.0"),
+                "\"1.1\" (two-part) must be newer than \"1.0.0\"");
+    }
+
+    @Test
+    void isNewer_threeVsTwoComponent_currentHasHigherMinor_returnsFalse() {
+        assertFalse(UpdateChecker.isNewer("1.0", "1.1.0"),
+                "\"1.0\" must not be newer than \"1.1.0\"");
+    }
+
+    @Test
+    void isNewer_singleComponent_equalBase_returnsFalse() {
+        // "2" must equal "2.0.0"
+        assertFalse(UpdateChecker.isNewer("2", "2.0.0"),
+                "Single-component \"2\" must equal \"2.0.0\"");
+    }
+
+    @Test
+    void isNewer_singleComponent_higherMajor_returnsTrue() {
+        assertTrue(UpdateChecker.isNewer("3", "2.9.9"),
+                "Single-component major bump must be detected as newer");
     }
 }

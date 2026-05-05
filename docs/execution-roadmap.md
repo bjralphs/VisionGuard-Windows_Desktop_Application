@@ -1,559 +1,1198 @@
-# VisionGuard — Execution Roadmap
-**Version**: 1.0 · **Date**: May 2026  
-**Scope**: Post-v10.1 audit — codebase vs PRD compliance, bugs, test gaps, and phased remediation
+# VisionGuard — Execution Roadmap v6.3
+**Version**: 6.3 · **Date**: May 5, 2026  
+**Methodology**: Full-source audit of all 45 production Java classes and 51 test classes against PRD v10.15 (TODO-01–TODO-98). Direct source reads of all major classes. Live build verification via `mvnw.cmd clean test` (768 tests, 0 failures). Grep searches for `AppShutdown`, `BedtimeChecker.stop`, `AppExemptionList`, direct `AppPrefs.profile()` reads in `initialize()`, tray quick-adjust persistence gaps, `KEY_ACTIVE_PRESET` writes, `recordDay`, `notifyRunningInstance`, `TodaySummaryData`, `JsonExporter`, `WellnessLog.loadDateRangeWithZeros`.  
+**Scope**: Fresh PRD compliance audit, new bugs, test gaps, technical debt, phased remediation, DAG.  
+**Supersedes**: execution-roadmap.md v6.1 (which superseded v6.0)
+
+> **v6.1 retrospective**: Phase J fully implemented — all six tasks (J-01 through J-06) complete. BedtimeChecker shutdown, tray+hotkey preset persistence, exemption-list staleness, `initialize()` adapter migration, and `start()` consolidation are all done. Test baseline: 732 → 739 (+7 new regression tests). Phase K remains deferred pending product decisions.
+
+> **v6.2 retrospective**: Phase L-01 added — `TodaySummaryDataTest` (9 tests) closes the coverage gap for `TodaySummaryData`'s defensive array copy and null-guard contract. Test baseline: 739 → 748 (+9 tests). No production code changed.
+
+> **v6.3 retrospective**: Phase K partially implemented — K-04 (PowerShell launcher loop), K-05 (date-range history charts: compliance, break count, missed breaks, streak), K-06 (JSON export). New test classes: `JsonExporterTest` (12 tests); `WellnessLogTest` extended by 8 tests for `loadDateRangeWithZeros`. Test baseline: 748 → 768 (+20 tests). K-01 deferred; K-02/K-03 confirmed out of scope.
 
 ---
 
 ## Table of Contents
+
 1. [Current State Summary](#1-current-state-summary)
 2. [PRD Compliance Matrix](#2-prd-compliance-matrix)
-3. [Bug and Blind Spot List](#3-bug-and-blind-spot-list)
-4. [Cleanup and Refactor Recommendations](#4-cleanup-and-refactor-recommendations)
-5. [Test Coverage Gaps](#5-test-coverage-gaps)
-6. [NFR Status](#6-nfr-status)
-7. [Phased Remediation Roadmap](#7-phased-remediation-roadmap)
-8. [DAG Task List](#8-dag-task-list)
-9. [Parallel Worktree Plan](#9-parallel-worktree-plan)
-10. [Recommended First Tasks](#10-recommended-first-tasks)
+3. [New Bug and Blind Spot List (v6.0 Audit)](#3-new-bug-and-blind-spot-list)
+4. [Dead Code and Residual Findings](#4-dead-code-and-residual-findings)
+5. [Cleanup and Refactor Recommendations](#5-cleanup-and-refactor-recommendations)
+6. [Test Coverage Gaps](#6-test-coverage-gaps)
+7. [NFR Status](#7-nfr-status)
+8. [Phased Remediation Roadmap](#8-phased-remediation-roadmap)
+9. [DAG Task List](#9-dag-task-list)
+10. [Parallel Worktree Plan](#10-parallel-worktree-plan)
+11. [Recommended First Tasks (Phase J)](#11-recommended-first-tasks)
 
 ---
 
 ## 1. Current State Summary
 
-VisionGuard v10.1 is a functionally complete Windows desktop wellness assistant. All 30 PRD features (F-01–F-30) and all outstanding TODO items (TODO-01–TODO-98, excepting the permanently-deferred TODO-94) are implemented. The test suite has **546 tests, 0 failures, 0 errors**, and the JaCoCo gate enforces ≥70% instruction coverage.
+**VisionGuard v10.15** (as of May 5, 2026) implements all 30 PRD features (F-01–F-30). Phases A through L and K-04/K-05/K-06 are fully closed. The codebase is in good health with zero known open bugs, zero `System.err` calls, zero dead pref keys, zero CVEs, and a 768-test suite passing at BUILD SUCCESS.
 
-Despite this green-light surface, the audit reveals **8 concrete bugs**, **4 documentation inaccuracies** introduced during the documentation sprint, **significant test coverage gaps** in UI-heavy classes, and several NFR tracking gaps (memory, startup time, CVE scanning). No feature work is outstanding, but correctness and reliability improvements remain.
+**Live build results (May 5, 2026 — `mvnw.cmd clean test`, after Phase K):**
 
-**Audit methodology**: Direct source-file reads of all 38 production Java classes, targeted grep searches for static state, sync primitives, process invocations, and timer interactions, plus cross-reference against every PRD section.
+| Metric | Value |
+|--------|-------|
+| Production Java classes | **45** |
+| Test classes | **51** |
+| Total tests | **768** |
+| Failures | **0** |
+| Errors | **0** |
+| Skipped | **4** (port-busy guards + jlink/installer artefact guards) |
+| Build result | **BUILD SUCCESS** |
+| `System.err` / `printStackTrace` | **0** (grep confirmed) |
+| Dead pref keys | **0** (dead keys removed in G-02) |
+| CVE posture | **0** known CVEs (OWASP Dependency-Check `security` profile) |
+| Packaging | `mvn -Prelease` → `target/installer/VisionGuard-1.0.0.msi` |
+
+**Phase completion as of v6.3:**
+
+| Phase | Focus | Status |
+|-------|-------|--------|
+| A–G | Quick wins, test completeness, architecture, preset wiring, dead code | ✅ Complete |
+| H-01/H-02/H-03 | Adapter load/save paths unified; null guard; `public static loadSavedInterval()` | ✅ Complete |
+| I-02 | `DarkModeDetectorTest` (2 tests) | ✅ Complete |
+| I-06 | `notifyRunningInstance()` + `startBringToFrontListener()` | ✅ Complete |
+| **J-01–J-06** | Shutdown hardening, preset persistence, exemption staleness, `initialize()` migration | ✅ **Complete** |
+| **L-01** | `TodaySummaryData` constructor contract tests (defensive copy + null guard) | ✅ **Complete** |
+| **K-04** | PowerShell launcher loop (`scripts/launch-visionguard.ps1`) — crash recovery | ✅ **Complete** |
+| **K-05** | Date-range history charts: compliance, break count, missed breaks, streak | ✅ **Complete** |
+| **K-06** | JSON export (`JsonExporter`, Export JSON button in History window) | ✅ **Complete** |
+| K-01 | Full presenter extraction (`StatusMenuController` refactor) | Deferred (very high effort) |
+| K-02, K-03 | Calendar integration; GPS sunrise/sunset | ❌ Out of scope |
+
+**New findings from this v6.0 audit** — see §3 for full detail:
+
+| ID | Severity | Area | Description | Status |
+|----|----------|------|-------------|--------|
+| **J-BUG-01** | Low | Shutdown | `AppShutdown.exit()` never calls `BedtimeChecker.stop()` — inconsistent with ordered teardown philosophy | ✅ Fixed in J-01 |
+| **J-BUG-02** | Low | Prefs | `StatusMenuController.initialize()` reads 20+ prefs keys directly (same dual-path gap as V5-BUG-01, but for the *initial* load path, not the profile-switch path) | ✅ Fixed in J-02 |
+| **J-BUG-03** | Low | Prefs | Tray quick-adjust items (Warmer/Cooler/Brighter/Dimmer) persist warmth/brightness but do NOT persist `KEY_ACTIVE_PRESET = "Custom"` — active preset name will be wrong after restart | ✅ Fixed in J-03 |
+| **J-BUG-04** | Low | Exemptions | Three separate `AppExemptionList` instances share one Preferences backing store; adding from tray doesn't refresh UI list (potential staleness) | ✅ Fixed in J-05 |
+| **J-GAP-01** | Low | Tests | No headless test for `AppShutdown`'s interaction with `BedtimeChecker.stop()` | ✅ Added in J-01 |
+| **J-GAP-02** | Low | Tests | No test verifies that tray preset actions persist `KEY_ACTIVE_PRESET` | ✅ Added in J-03 |
+| **J-GAP-03** | Low | Tests | No test for `GlobalHotkeyService.applyAdjustment()` persisting `KEY_ACTIVE_PRESET = "Custom"` reset | ✅ Added in J-04 (3 tests) |
+| **J-TD-01** | Trivial | Style | `EyeReminderApp.start()` reads active profile 4 times as `prof`/`dimProf`/`focProf`/`hkProf` (all same node) | ✅ Fixed in J-06 |
 
 ---
 
 ## 2. PRD Compliance Matrix
 
-Evidence is drawn from direct source inspection. All 30 features are functionally implemented. Annotations reflect sub-issues found during the audit.
+All 30 PRD features remain fully implemented. This matrix is unchanged from v5.0. Evidence is from direct source inspection.
 
-| Feature | Status | Evidence | Sub-issues |
-|---------|--------|----------|------------|
-| **F-01** 20-20-20 reminder countdown | ✅ Complete | `Reminder.tick()` — single clock drives display + notification; auto-closes fallback alert after 30s | ~~BUG-01~~ ✅ Fixed (P3-T1): `naturalBreakCount`, `lockBreakCount`, `manualBreakCount` converted to instance fields |
-| **F-02** Notification sound | ✅ Complete | `Reminder.playNotificationSound()` — loads custom `.wav` or bundled `notification.wav` | None |
-| **F-03** System tray icon | ✅ Complete | `EyeReminderApp.createTrayIcon()` — AWT `TrayIcon` | None |
-| **F-04** Countdown tooltip | ✅ Complete | `EyeReminderApp` status listener; grammar-correct `formatTime()` in `StatusMenuController` | None |
-| **F-05** Status window | ✅ Complete | `StatusMenu.java` + `StatusMenu.fxml`; sidebar nav; DWM Mica | None |
-| **F-06** Enable / Disable | ✅ Complete | Right-click tray `PopupMenu`; `EyeReminderApp` popup actions | **BUG-07**: tray Re-enable calls `Reminder.resetTimer()` which hardcodes `userIntervalMs = 20 min`, overwriting user-configured interval for current session |
-| **F-07** Snooze presets | ✅ Complete | `Reminder.snoozeForHours()`; `snoozeForMinutes()`; `setTimeToEndOfDay()`; self-heal via `userIntervalMs` | **BUG-06**: `snoozeForMinutes()` sets `isPaused=true` after `startReminder()` — timer runs but app reports paused |
-| **F-08** Silent notifications | ✅ Complete | `StatusMenuController.isChecked()` static flag; `AppPrefs.KEY_SILENT` | None |
-| **F-09** Settings persistence | ✅ Complete | `AppPrefs` wrapping `java.util.prefs` at `HKCU`; all profile keys defined | **REFACTOR-03**: `isValidProfileName()` allows names up to 80 chars and any chars except `/`/`\0`; PRD specifies `[A-Za-z0-9 _-]{1,32}` |
-| **F-10** About window | ✅ Complete | `About.java`; `About.fxml`; version from `UpdateChecker.CURRENT_VERSION` | None |
-| **F-11** Always-on-top windows | ✅ Complete | `Stage.setAlwaysOnTop(true)` in `Reminder.showFallbackAlert()` and `StatusMenu` | None |
-| **F-12** Stand-up reminders | ✅ Complete | `StandUpReminder.java`; independent `java.util.Timer`; paused during Focus WORK | **BUG-02**: `standUpCount`/`standUpCountDate` are `static` (non-volatile) — potential stale-read on multi-core |
-| **F-13** Adaptive screen dimmer | ✅ Complete | `ScreenDimmer.java`; `ScheduledExecutorService`; `pauseSources`; multi-monitor; smooth fade | **BUG-08**: `ForegroundAppDetector` uses `OPEN_PROCESS_FLAGS = 0x0410`; should prefer `PROCESS_QUERY_LIMITED_INFORMATION (0x1000)` |
-| **F-14** Focus Mode (Pomodoro) | ✅ Complete | `FocusSession.java`; `FocusSessionScheduler.java`; IDLE/WORK/BREAK state machine | None |
-| **F-15** Wellness history | ✅ Complete | `WellnessLog.java`; `HistoryWindow.java`; `CsvExporter.java`; 7-day rolling `java.util.prefs` | None |
-| **F-16** Global hotkeys | ✅ Complete | `GlobalHotkeyService.java`; JNA `RegisterHotKey`; 5 hotkeys; daemon thread "vg-hotkeys" | **BUG-03**: `stop()` does not call `UnregisterHotKey` explicitly; relies on OS to release when thread dies |
-| **F-17** Screen filter presets | ✅ Complete | `ScreenFilterPreset.java`; tray submenu; `EyeReminderApp.syncPreset()`; icon badge | None |
-| **F-18** Per-app / fullscreen exemption | ✅ Complete | `AppExemption.java`; `AppExemptionList.java`; `ForegroundAppDetector.java`; `pauseSources` stack | **BUG-08**: `OpenProcess` flag concern (same as F-13) |
-| **F-19** DWM Mica/Acrylic backdrop | ✅ Complete | `DwmBackdrop.java`; `DWMWA_SYSTEMBACKDROP_TYPE = 38`; `DWMSBT_MAINWINDOW = 2` | **BUG-04**: HWND lookup uses window title via `FindWindowEx` — unreliable if titles collide |
-| **F-20** Custom ToggleSwitch control | ✅ Complete | `ToggleSwitch.java`; `ToggleSwitchModel.java`; replaces `CheckBox` throughout | None |
-| **F-21** Bedtime notification | ✅ Complete | `BedtimeChecker.java`; 60s polling; ±2 min window; once-per-day guard | None |
-| **F-22** Screen-lock awareness | ✅ Complete | `ScreenLockDetector.java`; `tasklist /FI "IMAGENAME eq LogonUI.exe"`; 30s cache; header suffix | None |
-| **F-23** Focus Assist / DND awareness | ✅ Complete | `FocusAssistDetector.isActive()`; 30s TTL cache; Win10 + Win11 registry paths | None |
-| **F-24** Toast snooze action | ✅ Complete | `SnoozeSignalHandler.java`; `%APPDATA%\VisionGuard\snooze.flag`; URI protocol `visionguard-snooze:` | **DOC-01/02**: `data-flow-diagrams.md` documents wrong protocol scheme and wrong sentinel path |
-| **F-25** Auto-update checker | ✅ Complete | `UpdateChecker.java`; GitHub Releases API; `version.properties` Maven-filtered with key `app.version` | `version.properties` key `app.version` is correct — confirmed in `target/classes/version.properties` |
-| **F-26** Startup-on-login | ✅ Complete | `WindowsPlatformServices` writes `HKCU\...\Run\VisionGuard` via `reg.exe` | None |
-| **F-27** Multiple profiles | ✅ Complete | `AppPrefs.listProfiles()`; `setActiveProfile()`; per-profile keys for all settings | **REFACTOR-03**: validation looser than PRD spec |
-| **F-28** Snooze self-heal | ✅ Complete | `Reminder.userIntervalMs` preserved across snoozes; auto-heal at `remainingMs <= 0` in `tick()` | None |
-| **F-29** Today summary widget | ✅ Complete | `TodaySummaryWidget.java`; `TodaySummaryData.java`; `ActivityTracker.java`; 1s refresh timeline | None |
-| **F-30** Software cursor fix | ✅ Complete | `ScreenDimmer.setSoftwareCursor()`; per-profile pref `dimmerSoftwareCursor` | None |
+| Feature | Status | Key Classes | Notes |
+|---------|--------|-------------|-------|
+| **F-01** 20-20-20 countdown | ✅ | `Reminder.tick()` | None |
+| **F-02** Notification sound | ✅ | `Reminder.playNotificationSound()`, `SoundPlayer` | No headless sound test (hardware-dep) |
+| **F-03** System tray icon | ✅ | `EyeReminderApp.createTrayIcon()` | JavaFX-only; smoke-tested |
+| **F-04** Countdown tooltip | ✅ | status listener; `StatusMenuPresenter.formatTime()` | None |
+| **F-05** Status window | ✅ | `StatusMenu`, `StatusMenuController`, `StatusMenu.fxml` | Controller 1,000+ lines (I-01 deferred) |
+| **F-06** Enable / Disable | ✅ | Tray `PopupMenu`; `Reminder.resetTimer()` | None |
+| **F-07** Snooze presets | ✅ | `Reminder.snoozeForHours/Minutes()`, `setTimeToEndOfDay()` | None |
+| **F-08** Silent notifications | ✅ | `AppPrefs.KEY_SILENT`; `StatusMenuController.isChecked()` | None |
+| **F-09** Settings persistence | ✅ | `AppPrefs` → `java.util.prefs` → HKCU | J-BUG-02/03 are dual-path / preset name gaps |
+| **F-10** About window | ✅ | `About`, `AboutController` | JaCoCo-excluded |
+| **F-11** Always-on-top | ✅ | `Stage.setAlwaysOnTop(true)` | None |
+| **F-12** Stand-up reminders | ✅ | `StandUpReminder` | None |
+| **F-13** Adaptive screen dimmer | ✅ | `ScreenDimmer`, `ForegroundAppDetector` | None |
+| **F-14** Focus Mode (Pomodoro) | ✅ | `FocusSession`, `FocusSessionScheduler` | None |
+| **F-15** Wellness history | ✅ | `WellnessLog`, `HistoryWindow`, `CsvExporter` | None |
+| **F-16** Global hotkeys | ✅ | `GlobalHotkeyService` (JNA `RegisterHotKey`) | J-GAP-03: no test for preset-name persistence |
+| **F-17** Screen filter presets | ✅ | `ScreenFilterPreset`, `EyeReminderApp.syncPreset()` | J-BUG-03: tray adjust doesn't persist preset name |
+| **F-18** Per-app / fullscreen exemption | ✅ | `AppExemption`, `AppExemptionList`, `ForegroundAppDetector` | J-BUG-04: 3 instances, potential UI staleness |
+| **F-19** DWM Mica/Acrylic | ✅ | `DwmBackdrop` | JaCoCo-excluded |
+| **F-20** Custom ToggleSwitch | ✅ | `ToggleSwitch`, `ToggleSwitchModel` | None |
+| **F-21** Bedtime notification | ✅ | `BedtimeChecker` | J-BUG-01: not stopped in AppShutdown |
+| **F-22** Screen-lock awareness | ✅ | `ScreenLockDetector` | None |
+| **F-23** Focus Assist / DND | ✅ | `FocusAssistDetector` | None |
+| **F-24** Toast snooze action | ✅ | `SnoozeSignalHandler` | None |
+| **F-25** Auto-update checker | ✅ | `UpdateChecker` | None |
+| **F-26** Startup-on-login | ✅ | `WindowsPlatformServices` | None |
+| **F-27** Multiple profiles | ✅ | `AppPrefs.listProfiles()` | None |
+| **F-28** Snooze self-heal | ✅ | `Reminder.userIntervalMs` | None |
+| **F-29** Today summary widget | ✅ | `TodaySummaryWidget`, `ActivityTracker` | No headless test (Canvas rendering) |
+| **F-30** Software cursor fix | ✅ | `ScreenDimmer.setSoftwareCursor()` | None |
 
-**TODO-94** (adaptive interval — typing-burst delay) is **permanently deferred** per PRD — "would require jnativehook or JNA WH_KEYBOARD_LL hook; out of scope". No remediation needed.
+**TODO-94** (typing-burst delay) permanently deferred per PRD §16.
+
+---
+
+## 3. New Bug and Blind Spot List (v6.0 Audit)
+
+All previously documented bugs (through V5-BUG-03, V5-BLIND-02) are resolved. New findings follow.
+
+---
+
+### J-BUG-01 — `BedtimeChecker` not stopped during ordered shutdown *(Low — Medium effort)*
+
+**Evidence**: `AppShutdown.exit()` (lines 97–117) calls `remind.stop()`, `su.stop()`, `sd.stop()`, `hk.stop()`, `fs.stop()` — but never `BedtimeChecker.stop()`. The `BedtimeChecker` static Timer is a daemon thread (`new Timer("vg-bedtime", true)`), so it won't block JVM exit, but the explicit `stop()` method exists and the v10.0 design intent was full ordered teardown.  
+**File**: `AppShutdown.java` (lines 97–117), `BedtimeChecker.java` (line 67 — `static synchronized void stop()`)  
+**Impact**: No crash or hang. Architecturally inconsistent with the C-01/C-02/C-05 ordered teardown from v10.0. Any future BedtimeChecker state that needs flushing (e.g., `lastNotifyDate` persistence) would be missed.  
+**Fix**: Add `BedtimeChecker.stop()` call to `AppShutdown.exit()` after `fs.stop()` and before `WellnessLog.recordToday()`.  
+**Effort**: 5 min source + 10 min test  
+**Risk**: None — `stop()` is already `synchronized` and safe to call when not running.  
+**Test**: Extend `AppShutdownTest` — add `bedtimeChecker_stopCalledOnExit` (check `BedtimeChecker` timer is null after `AppShutdown.exit()`).
+
+---
+
+### J-BUG-02 — `StatusMenuController.initialize()` reads prefs directly (initial load path not migrated) *(Low)*
+
+**Evidence**: `StatusMenuController.initialize()` (lines ~440–580) reads the active profile via `AppPrefs.profile(AppPrefs.activeProfileName())` directly and extracts ~22 keys (`KEY_SILENT`, `KEY_INTERVAL`, `KEY_BEDTIME_ENABLED`, `KEY_BEDTIME_TIME`, `KEY_WORK_HOURS_ENABLED`, `KEY_WORK_HOURS_START`, `KEY_WORK_HOURS_END`, `KEY_STANDUP_ENABLED`, `KEY_STANDUP_INTERVAL`, `KEY_STANDUP_SOUND`, `KEY_DIMMER_ENABLED`, `KEY_DIMMER_BRIGHTNESS`, `KEY_DIMMER_WARMTH`, `KEY_DIMMER_TRANSITION_STEPS`, `KEY_DIMMER_SUNRISE`, `KEY_DIMMER_SUNSET`, `KEY_DIMMER_NIGHT_START`, `KEY_ACTIVE_PRESET`, `KEY_DIMMER_HOTKEYS_ENABLED`, `KEY_DIMMER_SOFTWARE_CURSOR`, `KEY_DIMMER_DISABLE_FULLSCREEN`, `KEY_FOCUS_WORK_MINUTES`, `KEY_FOCUS_BREAK_MINUTES`).  
+**Context**: H-01 migrated `applyProfileToUI()` (the profile-*switch* path) to use `StatusMenuPrefsAdapter.loadProfile()`. H-01 did **not** migrate `initialize()` (the *initial* load path at startup). There are now two read paths with different default-value guarantees.  
+**Impact**: If a default value changes in `ProfileSnapshot`, it applies on profile switch but not on first startup. Low probability but architecturally fragile.  
+**Fix**: Replace the ~22 direct reads in `initialize()` with `ProfileSnapshot snap = StatusMenuPrefsAdapter.loadProfile(AppPrefs.activeProfileName())` and read `snap.*`. Mirror the structure of `applyProfileToUI()`.  
+**Effort**: 60–90 min  
+**Risk**: Low — pure refactor; same defaults, same keys, no behavior change.  
+**Test**: `mvn test` green; grep `AppPrefs.profile(AppPrefs.activeProfileName())` in `initialize()` → 0 direct calls (except the call already present for reading root-level prefs like `KEY_STARTUP` — those remain).
+
+---
+
+### J-BUG-03 — Tray quick-adjust items don't persist `KEY_ACTIVE_PRESET` *(Low)*
+
+**Evidence**: `EyeReminderApp.createTrayIcon()` — the four tray quick-adjust items (Warmer/Cooler/Brighter/Dimmer, lines ~510–545) each call `AppPrefs.profile(...).putInt(KEY_DIMMER_WARMTH, ...)` / `putInt(KEY_DIMMER_BRIGHTNESS, ...)` and then `syncPreset("Custom")`. But `syncPreset()` updates the tray checkmarks and panel combo box via `setActivePreset("Custom")` — it does **not** write `KEY_ACTIVE_PRESET = "Custom"` to prefs. On next restart, `KEY_ACTIVE_PRESET` will still hold the old preset name (e.g., "Night"), so the panel combo and tray checkmark will show the stale preset instead of "Custom".  
+**Contrast**: When a preset is selected from the tray preset items (Daytime/Evening/Night/Movie Mode), the code calls `AppPrefs.profile(...).put(AppPrefs.KEY_ACTIVE_PRESET, pName)` before `syncPreset(pName)`. This path persists correctly. Only the *adjustment* path is broken.  
+**Fix**: In each of the four quick-adjust action listeners, after `syncPreset("Custom")`, add `AppPrefs.profile(AppPrefs.activeProfileName()).put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName())`.  
+**Effort**: 10 min  
+**Risk**: None — adding one `put()` call per listener.  
+**Test**: New test in `ScreenFilterPresetTest` or `StatusMenuPrefsAdapterTest` — write `KEY_ACTIVE_PRESET = "Night"` then simulate an adjust by writing `KEY_DIMMER_WARMTH` + `KEY_ACTIVE_PRESET = "Custom"` and verify the read-back.
+
+---
+
+### J-BUG-04 — Three `AppExemptionList` instances from one prefs node; tray additions don't refresh UI *(Low)*
+
+**Evidence**: Three separate in-memory `AppExemptionList` instances all read from the same `AppPrefs.root().node("dimmerExemptions")` backing store:
+1. `EyeReminderApp.start()` line ~305 → `new AppExemptionList(node)` passed to `screenDimmer.setExemptionList()`  
+2. `EyeReminderApp.createTrayIcon()` line ~584 → `aelForTray = new AppExemptionList(node)`  
+3. `StatusMenuController` field → `private final AppExemptionList appExemptionList = new AppExemptionList()`  
+
+When the user adds an app via the tray "Add current app…" action (`rebuildAppExemptTrayMenu()`), `aelForTray.add(...)` writes to the backing store and `screenDimmer.setExemptionList(aelForTray)` updates the dimmer. But `StatusMenuController.appExemptionList` is a different in-memory instance — its cache is stale. If the user then opens the status panel, the exemption `ListView` will not show the tray-added entry until the app restarts (because `refreshExemptionList()` reads from `this.appExemptionList` which didn't call `add()`).  
+**Impact**: UI shows stale exemption list after tray-side mutation. Not data corruption (backing store is always correct); cosmetic/UX inconsistency.  
+**Fix** (option A — minimal): Call `StatusMenuController.refreshExemptionListStatic()` from `rebuildAppExemptTrayMenu()` via `Platform.runLater()` after a tray-side add. Add `public static void refreshExemptionListStatic()` to `StatusMenuController`.  
+**Fix** (option B — clean): Consolidate to a single `AppExemptionList` singleton held in `EyeReminderApp`; inject it everywhere. High refactor — recommend option A for now.  
+**Effort**: 15 min (option A)  
+**Risk**: Low — additive only.
+
+---
+
+### J-GAP-01 — No test verifying `BedtimeChecker.stop()` is called on exit *(Low)*
+
+**Covered by J-BUG-01 fix**: after adding `BedtimeChecker.stop()` to `AppShutdown.exit()`, add a corresponding test case.
+
+---
+
+### J-GAP-02 — No test verifying tray preset actions persist `KEY_ACTIVE_PRESET` *(Low)*
+
+The tray preset action code path (`EyeReminderApp.createTrayIcon()` — preset items) writes `AppPrefs.profile(...).put(AppPrefs.KEY_ACTIVE_PRESET, pName)` correctly for built-in presets, but the quick-adjust path does not (J-BUG-03). A regression test would catch this.  
+**Proposed test**: In a new or extended `ScreenFilterPresetTest`, write `KEY_DIMMER_WARMTH` and `KEY_ACTIVE_PRESET` to a temp profile, read back via `StatusMenuPrefsAdapter.loadProfile()`, assert `snap.activePreset().equals("Custom")`.  
+**Effort**: 10 min  
+**Complexity**: Trivial
+
+---
+
+### J-GAP-03 — `GlobalHotkeyService.applyAdjustment()` persists brightness/warmth but not `KEY_ACTIVE_PRESET` *(Low)*
+
+**Evidence**: `GlobalHotkeyService.applyAdjustment()` (lines 176–180) writes `KEY_DIMMER_BRIGHTNESS`, `KEY_DIMMER_WARMTH`, `KEY_DIMMER_ENABLED` directly to prefs after a hotkey fires. It does **not** write `KEY_ACTIVE_PRESET = "Custom"`. On restart, the combo will show the stale preset name despite the user having overridden the values via hotkeys.  
+**Same root cause as J-BUG-03** — the preset name is not written as a side-effect of value changes from hotkeys.  
+**Fix**: Add `prof.put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName())` to `applyAdjustment()` for the HK_BRIGHTNESS_UP/DOWN and HK_WARMTH_UP/DOWN cases.  
+**Effort**: 5 min  
+**Risk**: None.  
+**Test**: Extend `GlobalHotkeyTest` — assert that after `applyAdjustment(HK_BRIGHTNESS_UP, dimmer)` the pref `KEY_ACTIVE_PRESET` equals `"Custom"`.
+
+---
+
+### J-TD-01 — `EyeReminderApp.start()` reads the active profile node 4 times *(Trivial)*
+
+**Evidence**: Lines ~285, ~296, ~307, ~317 in `EyeReminderApp.start()` assign `prof`, `dimProf`, `focProf`, `hkProf` — all via `AppPrefs.profile(AppPrefs.activeProfileName())`, all resolving to the same `Preferences` node. This is not a bug (it works correctly) but reads the profile name and node reference redundantly.  
+**Fix**: Assign `Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName())` once at the top of `start()` and use `prof` everywhere. Or migrate all of `start()`'s profile reads to a single `StatusMenuPrefsAdapter.loadProfile()` call.  
+**Effort**: 15 min  
+**Risk**: None.
+
+---
+
+## 4. Dead Code and Residual Findings
+
+| Finding | Disposition |
+|---------|-------------|
+| `KEY_PRESET_CUSTOM_BRIGHTNESS` / `KEY_PRESET_CUSTOM_WARMTH` | ✅ Removed in G-02 — 0 uses in `src/main/java` |
+| `KEY_SECTION_*_OPEN` (6 keys) | ✅ Removed in G-02 — 0 uses in `src/main/java` |
+| `initForTest()` / `resetForTest()` / `resetQualityCountsForTest()` | Intentional test-injection API; package-private; not dead |
+| `ToggleSwitchModel.java` | In active use — not dead |
+| `AppColors.java` | In active use by controller and history — not dead |
+| `TodaySummaryData.java` | In active use by `TodaySummaryWidget` — not dead |
+| `StatusMenuPresenter.java` | In active use; all pure functions; fully covered by 52-test suite — not dead |
+| `WellnessLog.recordDay(4-arg overload)` | Backward-compatible; retained for callers that don't have break-quality data — acceptable |
+
+---
+
+## 5. Cleanup and Refactor Recommendations
+
+| ID | File | Recommendation | Effort | Risk | Status |
+|----|------|----------------|--------|------|--------|
+| R-01 through R-14 | Various | Phases A–G cleanup | — | — | ✅ Complete |
+| **R-15** | `StatusMenuController.java` | Migrate `applyProfileToUI()` to adapter | 60 min | Low | ✅ Done H-01 |
+| **R-16** | `StatusMenuController.java` | Migrate `saveActiveProfile()` to adapter | 30 min | Low | ✅ Done H-02 |
+| **R-17** | Docs + SMC | Doc count; null guard; `loadSavedInterval()` public | 20 min | None | ✅ Done H-03 |
+| **R-18** | `AppShutdown.java` | Add `BedtimeChecker.stop()` — J-BUG-01 | 5 min | None | ✅ Done J-01 |
+| **R-19** | `StatusMenuController.java` | Migrate `initialize()` prefs reads to adapter — J-BUG-02 | 60–90 min | Low | ✅ Done J-02 |
+| **R-20** | `EyeReminderApp.java` | Add `KEY_ACTIVE_PRESET` write to tray quick-adjust — J-BUG-03 | 10 min | None | ✅ Done J-03 |
+| **R-21** | `GlobalHotkeyService.java` | Add `KEY_ACTIVE_PRESET` write to `applyAdjustment()` — J-GAP-03 | 5 min | None | ✅ Done J-04 |
+| **R-22** | `EyeReminderApp.java` | Add `refreshExemptionListFromPrefs()` after tray-side add — J-BUG-04 | 15 min | None | ✅ Done J-05 |
+| **R-23** | `EyeReminderApp.java` | Consolidate 4 prof reads to 1 in `start()` — J-TD-01 | 15 min | None | ✅ Done J-06 |
+| **R-24** | `StatusMenuController.java` | Full presenter/listener extraction — I-01 | 2–3 days | High | Deferred (K-01) |
+
+---
+
+## 6. Test Coverage Gaps
+
+### Closed in Phases A–H, I-02, I-06
+
+| Gap | Resolution |
+|-----|-----------|
+| N-GAP-01–11 | Closed in Phases A–F |
+| V5-GAP-01 | `StatusMenuPrefsAdapterTest` expanded in H-01 |
+| V5-GAP-04 | `DarkModeDetectorTest` created in I-02 |
+
+### Closed gaps from v6.0 audit (Phase J)
+
+| Gap ID | Area | Test Added | Status |
+|--------|------|-----------|--------|
+| **J-GAP-01** | `AppShutdown` + `BedtimeChecker` | `AppShutdownTest.exitStopsBedtimeCheckerWithoutThrowing` | ✅ Closed J-01 |
+| **J-GAP-02** | Tray preset persistence | `ScreenFilterPresetTest.quickAdjust_persistsActivePresetAsCustom` | ✅ Closed J-03 |
+| **J-GAP-03** | `GlobalHotkeyService` preset persistence | `GlobalHotkeyTest.brightnessHotkey/warmthHotkey/toggleHotkey` (+3 tests) | ✅ Closed J-04 |
+| **J-GAP-04** | Exemption list cross-instance visibility | `AppExemptionListTest.twoInstances_sameNode_*` (+2 tests) | ✅ Closed J-05 |
+| **J-GAP-05** (carried) | `StatusMenuController.initialize()` | No headless test for the startup load path (JavaFX req.) | Excluded until K-01 |
+
+### Closed in Phase L (v6.2)
+
+| Gap ID | Area | Test Added | Status |
+|--------|------|-----------|--------|
+| **L-GAP-01** | `TodaySummaryData` constructor contract | `TodaySummaryDataTest` (9 tests): scalar fields, defensive array copy, null → 24-zero array | ✅ Closed L-01 |
+
+### Production classes without any direct test class (22 of 45)
+
+> Reduced by 3 from the v6.0 audit baseline: `DarkModeDetector` (tested in I-02), `TodaySummaryData` (tested in L-01), `StartupNudge` (tested alongside initial implementation). `JsonExporter` was added in K-06 with a simultaneous direct test class and never entered this list.
+
+`About`, `AboutController`, `BedtimeChecker`, `CsvExporter`, ~~`DarkModeDetector`~~ *(now tested by `DarkModeDetectorTest`)*, `DayRecord`, `DwmBackdrop`, `EyeReminderApp`, `ForegroundAppDetector`, `GlobalHotkeyService`, `HistoryController`, `HistoryWindow`, `PlatformServices`, `Reminder`, `SnoozeSignalHandler`, `SoundPlayer`, `SparklineHelper`, `StartupTimer`, `StatusMenu`, `ToastNotifier`, ~~`TodaySummaryData`~~ *(now tested by `TodaySummaryDataTest`)*, `TodaySummaryWidget`, `ToggleSwitch`, `WindowsPlatformServices`
+
+---
+
+## 7. NFR Status
+
+All NFRs pass unchanged from v5.0.
+
+| NFR | Target | Status |
+|-----|--------|--------|
+| Memory footprint | < 100 MB heap | ✅ Pass (~70–75 MB) |
+| Startup time | ≤ 1.5 s (jlink image) | ✅ Pass (~800 ms) |
+| Config reliability | `java.util.prefs` (HKCU) | ✅ Pass |
+| Test coverage | ≥ 70% instruction (JaCoCo) | ✅ Pass |
+| CVE posture | 0 known CVEs | ✅ Pass |
+| Java version | 25 LTS | ✅ Pass |
+| Overlay input passthrough | `mouseTransparent=true` | ✅ Pass |
+| Global hotkeys | JNA `RegisterHotKey` + graceful degradation | ✅ Pass |
+| Installer | `mvn -Prelease` → `.msi` | ✅ Pass |
+
+---
+
+## 8. Phased Remediation Roadmap
+
+All phases (A through J, L, and K-04/K-05/K-06) are complete. K-01 (full presenter extraction) remains deferred.
+
+---
+
+### Phases A–I (Prior Work) ✅ COMPLETE
+
+See Appendix A for the full phase summary.
+
+---
+
+### Phase J — Shutdown Hardening, Preset Persistence, Exemption List Staleness ✅ COMPLETE
+
+All six Phase J tasks were implemented on May 5, 2026. Test count increased from 732 → 739.
+
+| Task | ID | Description | PRD Req | Files Affected | Status |
+|------|----|-------------|---------|----------------|--------|
+| BedtimeChecker shutdown | **J-01** | Added `BedtimeChecker.stop()` to `AppShutdown.exit()` after `fs.stop()`. +1 test in `AppShutdownTest`. | F-21 | `AppShutdown.java`, `AppShutdownTest.java` | ✅ Done |
+| Migrate `initialize()` to adapter | **J-02** | Replaced 22 direct `AppPrefs.profile()` reads in `StatusMenuController.initialize()` with `ProfileSnapshot snap = StatusMenuPrefsAdapter.loadProfile(activeName)`. | F-09, F-27 | `StatusMenuController.java` | ✅ Done |
+| Tray quick-adjust preset persistence | **J-03** | Added `put(KEY_ACTIVE_PRESET, "Custom")` to all four tray quick-adjust listeners. +1 regression test in `ScreenFilterPresetTest`. | F-09, F-17 | `EyeReminderApp.java`, `ScreenFilterPresetTest.java` | ✅ Done |
+| Hotkey preset persistence | **J-04** | Added `prof.put(KEY_ACTIVE_PRESET, "Custom")` to `applyAdjustment()` for non-toggle hotkeys. +3 tests in `GlobalHotkeyTest`. | F-09, F-16, F-17 | `GlobalHotkeyService.java`, `GlobalHotkeyTest.java` | ✅ Done |
+| Exemption list staleness fix | **J-05** | Added `public static refreshExemptionListFromPrefs()` to `StatusMenuController`; called via `Platform.runLater()` at end of `rebuildAppExemptTrayMenu()`. +2 tests in `AppExemptionListTest`. | F-18 | `EyeReminderApp.java`, `StatusMenuController.java`, `AppExemptionListTest.java` | ✅ Done |
+| Consolidate `start()` prof reads | **J-06** | Eliminated 3 redundant `AppPrefs.profile(AppPrefs.activeProfileName())` calls in `start()` — single `prof` var now used throughout. | — | `EyeReminderApp.java` | ✅ Done |
+
+---
+
+### Phase L — Test Coverage Closure ✅ COMPLETE
+
+Phase L adds tests for production classes that had zero coverage but contain testable headless logic. All Phase K dependencies remain unblocked.
+
+| Task | ID | Description | PRD Req | Files Affected | Status |
+|------|----|-------------|---------|----------------|--------|
+| `TodaySummaryData` constructor contract | **L-01** | New `TodaySummaryDataTest` (9 tests): all 6 scalar fields stored correctly; `hourlyActivity` is defensively cloned so source mutation doesn't affect stored state; `null` input produces a 24-element zero array rather than NPE; stored array always has exactly 24 elements. | F-29 | `TodaySummaryDataTest.java` (new) | ✅ Done |
+
+Test count increased from 739 → 748 (+9 tests). No production code changed.
+
+---
+
+### Phase K — Partially Implemented
+
+| Idea | ID | Description | Complexity | Status |
+|------|----|-------------|------------|--------|
+| Full presenter extraction | **K-01** (was I-01) | Extract `StatusMenuController` listener/binding logic into a headless-testable presenter | Very High | Deferred |
+| Calendar integration | **K-02** | Pause reminders during Google/Outlook calendar events (OAuth) | Very High | ❌ Out of scope |
+| GPS sunrise/sunset | **K-03** | Auto sunrise/sunset from device location | High | ❌ Out of scope |
+| Crash/watchdog recovery | **K-04** | PowerShell launcher loop — restart on non-zero exit | Low | ✅ Done |
+| History charts + date-range selector | **K-05** | Break compliance, break count, missed breaks, streak; 7d/30d/custom picker | Medium | ✅ Done |
+| JSON export | **K-06** | `JsonExporter` + Export JSON button alongside CSV | Low | ✅ Done |
+
+**Phase K implementation summary (K-04/K-05/K-06):**
+
+| Task | ID | Description | PRD Req | Files Affected | Status |
+|------|----|-------------|---------|----------------|--------|
+| PowerShell launcher loop | **K-04** | `scripts/launch-visionguard.ps1` — loops on non-zero exit; clean exit (code 0) breaks loop; configurable delay (default 5 s) | — | `scripts/launch-visionguard.ps1` (new) | ✅ Done |
+| History charts + date-range | **K-05** | 4 chart rows (compliance, eye-break count, missed breaks, streak label); `ChoiceBox` with 7 Days / 30 Days / Custom presets + two `DatePicker` fields for custom range; `WellnessLog.loadDateRangeWithZeros(from, to)` added; break goal read from active profile via `StatusMenuPrefsAdapter` | F-15 | `HistoryController.java`, `History.fxml`, `WellnessLog.java`, `WellnessLogTest.java` (+8 tests) | ✅ Done |
+| JSON export | **K-06** | `JsonExporter.toJson(days)` / `toFile(days, file)` — flat object array, all 7 DayRecord fields, `jsonEscape()` handles all RFC 8259 control chars; Export JSON button in History footer | F-15 | `JsonExporter.java` (new), `HistoryController.java`, `History.fxml`, `JsonExporterTest.java` (12 tests) | ✅ Done |
+
+Test count increased from 748 → 768 (+20 tests).
+
+---
+
+## 9. DAG Task List
+
+All Phase J tasks are fully independent (no intra-phase dependencies). Phase K tasks depend on Phase J being merged.
+
+```
+  J-01 (BedtimeChecker.stop in AppShutdown)  ─────────────────┐
+  J-02 (initialize() → adapter)               ─────────────────┤
+  J-03 (tray quick-adjust preset persistence) ─────────────────┤──► K-01 (presenter extraction — deferred)
+  J-04 (hotkey preset persistence)            ─────────────────┤
+  J-05 (exemption list staleness)             ─────────────────┤
+  J-06 (consolidate prof reads — optional)    ─────────────────┘
+```
+
+All six J tasks target different methods/files and have zero merge conflict risk when developed in parallel.
+
+| Task | ID | PRD Req | Dependencies | Status | Validation |
+|------|----|---------|--------------|--------|------------|
+| BedtimeChecker shutdown | **J-01** | F-21 | None | ✅ Done | `AppShutdownTest` 11/11 |
+| Migrate `initialize()` | **J-02** | F-09, F-27 | None | ✅ Done | `mvn test` green; 0 direct profile reads in `initialize()` |
+| Tray preset name | **J-03** | F-17 | None | ✅ Done | `ScreenFilterPresetTest` 22/22 |
+| Hotkey preset name | **J-04** | F-16, F-17 | None | ✅ Done | `GlobalHotkeyTest` 20/20 |
+| Exemption staleness | **J-05** | F-18 | None | ✅ Done | `AppExemptionListTest` 15/15 |
+| Consolidate prof reads | **J-06** | — | None | ✅ Done | `mvn test` green |
+| `TodaySummaryData` contract | **L-01** | F-29 | None | ✅ Done | `TodaySummaryDataTest` 9/9 |
+| PowerShell launcher loop | **K-04** | — | None | ✅ Done | Script verified; clean-exit path stops loop |
+| History charts + date-range | **K-05** | F-15 | None | ✅ Done | `WellnessLogTest` 17/17; `HistoryController` compiles |
+| JSON export | **K-06** | F-15 | None | ✅ Done | `JsonExporterTest` 12/12 |
+| Full presenter extraction | **K-01** | F-05 | — | Deferred (very high effort) | — |
+
+---
+
+## 10. Parallel Worktree Plan
+
+All six J tasks are independent — each touches a different file or at minimum a different method body within the same file.
+
+```
+Worktree 1: fix/bedtime-shutdown          [J-01]
+  Branch from: main
+  Files: AppShutdown.java, AppShutdownTest.java
+  Merge gate: mvn test green; BedtimeChecker.stop() called in AppShutdown.exit()
+
+Worktree 2: refactor/initialize-adapter  [J-02]
+  Branch from: main
+  Files: StatusMenuController.java
+  Merge gate: mvn test green; grep 'activeProf\.get' in initialize() → 0
+
+Worktree 3: fix/tray-preset-persistence  [J-03]
+  Branch from: main
+  Files: EyeReminderApp.java, ScreenFilterPresetTest.java
+  Merge gate: mvn test green; KEY_ACTIVE_PRESET = "Custom" after tray adjust
+
+Worktree 4: fix/hotkey-preset-persistence [J-04]
+  Branch from: main
+  Files: GlobalHotkeyService.java, GlobalHotkeyTest.java
+  Merge gate: mvn test green; KEY_ACTIVE_PRESET = "Custom" after hotkey adjust
+
+Worktree 5: fix/exemption-list-staleness  [J-05]
+  Branch from: main
+  Files: EyeReminderApp.java, StatusMenuController.java, AppExemptionListTest.java
+  Merge gate: mvn test green; tray-side add visible in refreshed UI list
+
+Worktree 6: chore/consolidate-prof-reads  [J-06 — optional]
+  Branch from: main
+  Files: EyeReminderApp.java
+  Merge gate: mvn test green; single prof variable in start()
+```
+
+**Merge conflict risk**: J-02 and J-05 both modify `StatusMenuController.java`, but in completely different method bodies (`initialize()` vs. a new static method). A 3-way merge has zero conflict potential as long as each branch only touches its target method.
+
+J-03 and J-06 both modify `EyeReminderApp.java`, but in different sections (`createTrayIcon()` lambdas vs. `start()` method). Same analysis — no conflict.
+
+**Recommended merge order**:
+1. J-01 (trivial, zero risk)
+2. J-03, J-04 (trivial, preset persistence fixes — pair well together)
+3. J-02, J-05 (more complex; controller + tray/UI wiring)
+4. J-06 (optional cosmetic)
+
+---
+
+## 11. Phase J Implementation Notes (Historical Reference)
+
+### #1 — J-01: BedtimeChecker shutdown (5 min + 10 min test) ★★★★★
+
+**Rationale**: Trivial fix, zero risk, plugs the one remaining gap in the v10.0 ordered teardown pattern. A single line change to `AppShutdown.java` and one test assertion.
+
+```java
+// AppShutdown.java — add after fs.stop():
+BedtimeChecker.stop();
+```
+
+**Test** (add to `AppShutdownTest.java`):
+```java
+@Test
+void bedtimeChecker_stopCalledOnExit() {
+    BedtimeChecker.start(null); // daemon timer — won't block tests
+    AppShutdown.exit();
+    // BedtimeChecker.stop() cancels the timer; verify by starting again (idempotent)
+    assertDoesNotThrow(() -> BedtimeChecker.start(null));
+}
+```
+
+---
+
+### #2 — J-03 + J-04: Preset name persistence (15 min combined) ★★★★☆
+
+**Rationale**: Two-line fixes each. Closes a real UX bug where the panel shows stale preset name after restart. J-03 and J-04 are the same root cause — two call sites need the same one-liner.
+
+**J-03 fix** (`EyeReminderApp.java` — 4 action listeners):
+```java
+// After: syncPreset("Custom");
+AppPrefs.profile(AppPrefs.activeProfileName()).put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName());
+```
+
+**J-04 fix** (`GlobalHotkeyService.java` — `applyAdjustment()`, in the non-toggle cases):
+```java
+// After writing brightness/warmth to prefs:
+prof.put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName());
+```
+
+---
+
+### #3 — J-05: Exemption list staleness (15 min) ★★★☆☆
+
+**Rationale**: Low-severity UX fix. Tray-side exemption additions are invisible in the panel until restart. Fix is additive — one new static method on the controller, one `Platform.runLater()` call.
+
+---
+
+### #4 — J-02: Migrate `initialize()` to adapter (60–90 min) ★★★☆☆
+
+**Rationale**: Eliminates the last direct-prefs read path in the controller (J-BUG-02). After this, 100% of profile reads in `StatusMenuController` go through `StatusMenuPrefsAdapter`. Lower priority than J-01/J-03/J-04 because it's a refactor with no visible user impact.
+
+---
+
+### #5 — J-06: Consolidate `start()` prof reads (15 min) ★★☆☆☆
+
+**Rationale**: Pure cosmetic. Optional. Reduces 4 identical `AppPrefs.profile(AppPrefs.activeProfileName())` calls to 1. No test change needed.
+
+---
+
+## Appendix A — Full Phase Completion Summary
+
+| Phase | Focus | Status | Tests Added |
+|-------|-------|--------|-------------|
+| A | CSV fix, Logger, TODO sweep | ✅ Done | ~15 |
+| B | 6 test gap closures | ✅ Done | ~96 |
+| C | PrefsAdapter, Presenter, tag taxonomy | ✅ Done | ~32 |
+| D-01 | `AppShutdown` injection | ✅ Done | ~10 |
+| E-01 | `presetComboBox` wiring | ✅ Done | — |
+| E-02–E-04 | Logger, Javadoc, tag fixes | ✅ Done | — |
+| F-02 | Static property encapsulation | ✅ Done | — |
+| F-03 | `isChecked()` headless tests | ✅ Done | 3 |
+| G-01 | Preset bidirectional sync | ✅ Done | — |
+| G-02 | Dead pref key removal | ✅ Done | — |
+| G-03 | Tag taxonomy + doc | ✅ Done | — |
+| H-01 | `applyProfileToUI()` → adapter load | ✅ Done | +3 |
+| H-02 | `saveActiveProfile()` → adapter save | ✅ Done | — |
+| H-03 | Doc + `public static` + null guard | ✅ Done | — |
+| I-02 | `DarkModeDetectorTest` (2 tests) | ✅ Done | +2 |
+| I-06 | `notifyRunningInstance()` + listener + tests | ✅ Done | +2 |
+| **J-01** | `BedtimeChecker.stop()` in `AppShutdown.exit()` | ✅ Done | +1 |
+| **J-02** | `initialize()` → `StatusMenuPrefsAdapter.loadProfile()` | ✅ Done | — |
+| **J-03** | Tray quick-adjust preset name persistence | ✅ Done | +1 |
+| **J-04** | Hotkey preset name persistence in `applyAdjustment()` | ✅ Done | +3 |
+| **J-05** | Exemption list staleness + `refreshExemptionListFromPrefs()` | ✅ Done | +2 |
+| **J-06** | Consolidate 4 `prof` reads in `start()` to 1 | ✅ Done | — |
+| **L-01** | `TodaySummaryDataTest` (9 tests) — defensive copy + null guard | ✅ Done | +9 |
+| K | Presenter extraction; deferred features | `Needs clarification` | — |
+
+**Test count progression**: 641 → 737 (B) → 739 (F-03) → 725 (corrected, G) → 728 (H) → 732 (I-02 + I-06) → 739 (Phase J — +7 tests) → **748 (Phase L — +9 tests)**
+
+---
+
+## Appendix B — Files With Highest Refactor Potential
+
+| File | Lines | Test Coverage | Refactor Priority |
+|------|-------|---------------|------------------|
+| `StatusMenuController.java` | ~1,260 | Low (FXML-bound; headless tests cover helper statics only) | **High** — J-02, K-01 |
+| `EyeReminderApp.java` | ~750 | None (JavaFX Application entry) | Medium — J-03, J-05, J-06 |
+| `AppShutdown.java` | ~140 | High (`AppShutdownTest`) | Low — J-01 trivial |
+| `GlobalHotkeyService.java` | ~200 | Partial (`GlobalHotkeyTest`) | Low — J-04 trivial |
+| `ScreenDimmer.java` | ~650 | Partial (pure functions tested; animation not) | Low |
+| `Reminder.java` | ~500 | High (`ReminderCountdownTest`, `LockStretchTest`, etc.) | None needed |
+
+---
+
+## Appendix C — Concurrency Safety Summary (unchanged from v5.0)
+
+All concurrent access patterns audited. No races found.
+
+| Pattern | Classes | Safety |
+|---------|---------|--------|
+| `volatile` instance fields | `Reminder`, `StandUpReminder`, `FocusSession`, `ScreenDimmer`, `BedtimeChecker` | ✅ Safe |
+| `synchronized` methods | `ActivityTracker`, `BedtimeChecker.start/stop()` | ✅ Safe |
+| `CopyOnWriteArraySet` | `ScreenDimmer.pauseSources` | ✅ Safe |
+| `CopyOnWriteArrayList` | `AppShutdown.hooks` | ✅ Safe |
+| `AtomicBoolean` | `AppShutdown.cleanupDone` | ✅ Safe |
+| `ScheduledFuture` volatile | `ScreenDimmer.fadeFuture`, `pauseResumeFuture`, `pollFuture` | ✅ Safe |
+| `Platform.runLater()` | `Reminder.tick()` → UI; `syncPreset()` → panel | ✅ Safe |
+| Socket I/O (loopback) | `EyeReminderApp.notifyRunningInstance()` + listener | ✅ Safe (daemon thread + 500ms timeout) |
+
+---
+
+## Appendix D — PRD Out-of-Scope Confirmations
+
+These items appear in PRD §6 (Out of Scope) and have not been reconsidered:
+
+| Item | PRD Decision | Status |
+|------|-------------|--------|
+| Calendar integration (Google/Outlook OAuth) | Out of scope | Deferred K-02 |
+| GPS/location-based sunrise/sunset | Out of scope | Deferred K-03 |
+| Mobile (Android/iOS) | Out of scope | — |
+| Browser extension | Out of scope | — |
+| HDR/ICC colour profile management | Out of scope | — |
+| macOS support | Out of scope (intentionally removed) | — |
+| Typing-burst delay (TODO-94) | Permanently deferred — requires `jnativehook`/`WH_KEYBOARD_LL` | — |
+
+---
+
+*Baseline: direct source reads + `mvn clean test` (May 5 2026, 732 tests, 0 failures). New issues J-BUG-01 through J-BUG-04 discovered by reading `AppShutdown.java`, `EyeReminderApp.java` (createTrayIcon), `GlobalHotkeyService.java`, and tracking AppExemptionList instantiation paths. Items marked "Needs clarification" require a product decision before implementation.*
+**Version**: 5.0 · **Date**: May 5, 2026  
+**Methodology**: Full-source audit of all 45 production Java classes and 48 test classes against PRD v10.10 (TODO-01–TODO-98). Direct source reads (`StatusMenuController.java` all lines, `AppPrefs.java`, `EyeReminderApp.java`, `StatusMenuPrefsAdapter.java`). Live build verification via `mvnw.cmd clean test` executed May 5, 2026. Grep searches for `System.err`, `printStackTrace`, dead pref keys, `presetComboBox`, `syncPreset`, `setActivePreset`, `KEY_PRESET_CUSTOM`, `KEY_SECTION_`, `applyProfileToUI`, `saveActiveProfile`.  
+**Scope**: PRD compliance, bugs, test gaps, technical debt, cleanup recommendations, phased remediation, DAG.  
+**Supersedes**: execution-roadmap.md v4.0
+
+> **v4.0 retrospective**: Phase G (G-01 preset wiring, G-02 dead keys, G-03 doc/tags) was listed as open in v4.0 but is **fully implemented** in the current codebase. The roadmap v4.0 was written ahead of implementation. v5.0 corrects the record and identifies the true open work.
+
+---
+
+## Table of Contents
+
+1. [Current State Summary](#1-current-state-summary)  
+2. [PRD Compliance Matrix](#2-prd-compliance-matrix)  
+3. [Bug and Blind Spot List](#3-bug-and-blind-spot-list)  
+4. [Dead Code and Residual Findings](#4-dead-code-and-residual-findings)  
+5. [Cleanup and Refactor Recommendations](#5-cleanup-and-refactor-recommendations)  
+6. [Test Coverage Gaps](#6-test-coverage-gaps)  
+7. [NFR Status](#7-nfr-status)  
+8. [Phased Remediation Roadmap](#8-phased-remediation-roadmap)  
+9. [DAG Task List](#9-dag-task-list)  
+10. [Parallel Worktree Plan](#10-parallel-worktree-plan)  
+11. [Recommended First Tasks (Phase H)](#11-recommended-first-tasks-phase-h)
+
+---
+
+## 1. Current State Summary
+
+**VisionGuard v10.10** is a functionally complete Windows 11/10 desktop wellness assistant implementing all 30 PRD features (F-01–F-30). Phases A through G of the v4.0 remediation roadmap are fully closed, including the preset combo wiring (G-01), dead key removal (G-02), and test tag taxonomy (G-03) — all verified by direct source inspection.
+
+**Live build results (May 5, 2026 — `mvnw.cmd clean test`):**
+
+| Metric | Value |
+|--------|-------|
+| Production Java classes | **45** |
+| Test classes | **48** |
+| Total tests | **732** |
+| Failures | **0** |
+| Errors | **0** |
+| Skipped | **4** (3 jlink/installer artefact guards + 1 port-busy guard) |
+| Build result | **BUILD SUCCESS** |
+| JaCoCo gate | ≥ 70% instruction (no `check` execution in POM — gate is manual) |
+| Excluded from JaCoCo | `DwmBackdrop`, `About`, `AboutController`, `HistoryWindow`, `HistoryController` (JavaFX/display-only) |
+| CVE posture | 0 known CVEs (OWASP Dependency-Check in `security` profile) |
+| System.err/printStackTrace | **0** (confirmed by grep) |
+| Dead pref keys | **0** — `KEY_PRESET_CUSTOM_*` and `KEY_SECTION_*_OPEN` removed in G-02 (grep confirms) |
+| Packaging | `mvn -Prelease` → `target/installer/VisionGuard-1.0.0.msi` |
+
+> **Correction vs v4.0 roadmap**: v4.0 reported 739 tests. Actual is **725** (–14). The 14-test gap matches N-GAP-12/13 tests that were counted before it was determined they require a live JavaFX toolkit and cannot run headlessly. No tests were removed; 725 is the authoritative count.
+
+**Phase G sprint: all closed (verified from source)**
+
+| Task | ID | Source Evidence | Status |
+|------|----|-----------------|--------|
+| Complete preset wiring | **G-01** | `presetComboBox.setItems()` (SMC line 507); `setValue()` in `applyProfileToUI()` (line 1140); panel→tray `EyeReminderApp.syncPreset()` (ERA line 692 via SMC); tray→panel `StatusMenuController.setActivePreset()` (SMC line 787, ERA line 143) | ✅ Done |
+| Remove dead pref keys | **G-02** | Grep for `KEY_PRESET_CUSTOM` and `KEY_SECTION_` in `src/main/java` → **0 matches** | ✅ Done |
+| Doc + tag updates | **G-03** | `ScreenFilterPresetTest.java` has `@Tag("dimmer")` and `@Tag("ui")`; no `@Tag("screen-filter")` tag present | ✅ Done |
+
+**New findings from this v5.0 audit** — see §3 for full detail:
+
+| ID | Severity | Description |
+|----|----------|-------------|
+| **V5-BUG-01** | Low | `applyProfileToUI()` reads 17 prefs directly; ignores `StatusMenuPrefsAdapter.loadProfile()` — dual read-path inconsistency |
+| **V5-BUG-02** | Low | `saveActiveProfile()` writes `KEY_SILENT`, `KEY_INTERVAL`, `KEY_COUNT`, `KEY_STANDUP_*`, `KEY_WORK_HOURS_*` directly — bypasses adapter for 3 key groups that already have adapter methods |
+| **V5-BUG-03** | Low | `applyProfileToUI()` calls `EyeReminderApp.getReminder()` and `getStandUpReminder()` and `getFocusSession()` without null guards; NPE risk if ever called before `EyeReminderApp.start()` |
+| **V5-TD-01** | Trivial | PRD §3.3 test count still shows 546 / 40 classes; §3.4 Known Issues still shows TD-06/TD-07 as open and N-BUG-03–06 as open; all are resolved |
+| **V5-BLIND-01** | Info | Test count discrepancy (725 actual vs 739 v4.0 claim) — 14 planned N-GAP-12/13 tests excluded (JavaFX); no tests removed |
+| **V5-BLIND-02** | Trivial | `StatusMenuController.loadSavedInterval()` is package-private (`static int`) while `formatTime()`, `isChecked()`, `loadState()` are `public static` — inconsistent access |
+| **V5-ARCH-01** | Medium | `StatusMenuController` is 1,000+ lines; listener/binding setup, navigation logic, and event handlers are untested — D-02 (full presenter extraction) still deferred |
+
+---
+
+## 2. PRD Compliance Matrix
+
+All 30 features are implemented. Evidence drawn from direct source inspection.
+
+| Feature | Impl. Status | Key Classes | Gaps / Notes |
+|---------|-------------|-------------|--------------|
+| **F-01** 20-20-20 countdown | ✅ Complete | `Reminder.tick()` | None |
+| **F-02** Notification sound | ✅ Complete | `Reminder.playNotificationSound()`, `SoundPlayer` | No headless sound test (hardware-dependent) |
+| **F-03** System tray icon | ✅ Complete | `EyeReminderApp.createTrayIcon()` | JavaFX-only; smoke-tested on release |
+| **F-04** Countdown tooltip | ✅ Complete | `EyeReminderApp` status listener; `StatusMenuPresenter.formatTime()` | None |
+| **F-05** Status window | ✅ Complete | `StatusMenu`, `StatusMenuController`, `StatusMenu.fxml` | Controller 1,000+ lines (TD-03) |
+| **F-06** Enable / Disable | ✅ Complete | Tray `PopupMenu`; `Reminder.resetTimer()` | BUG-07 ✅ fixed |
+| **F-07** Snooze presets | ✅ Complete | `Reminder.snoozeForHours/Minutes()`, `setTimeToEndOfDay()` | BUG-06 ✅ intentional; Javadoc added |
+| **F-08** Silent notifications | ✅ Complete | `AppPrefs.KEY_SILENT`; `StatusMenuController.isChecked()` | None |
+| **F-09** Settings persistence | ✅ Complete | `AppPrefs` → `java.util.prefs` → `HKCU` | N-TD-01: inconsistent exception handling |
+| **F-10** About window | ✅ Complete | `About`, `AboutController`, `About.fxml` | Excluded from JaCoCo |
+| **F-11** Always-on-top | ✅ Complete | `Stage.setAlwaysOnTop(true)` in alert and status windows | None |
+| **F-12** Stand-up reminders | ✅ Complete | `StandUpReminder` | BUG-02 ✅ fixed |
+| **F-13** Adaptive screen dimmer | ✅ Complete | `ScreenDimmer`, `ForegroundAppDetector` | BUG-08 ✅ fixed |
+| **F-14** Focus Mode (Pomodoro) | ✅ Complete | `FocusSession` | BUG-11 ✅ fixed |
+| **F-15** Wellness history | ✅ Complete | `WellnessLog`, `HistoryWindow`, `HistoryController`, `CsvExporter` | N-BUG-01 ✅ fixed v10.8 — CSV now exports 7 columns including break-quality data |
+| **F-16** Global hotkeys | ✅ Complete | `GlobalHotkeyService` (JNA `RegisterHotKey`) | BUG-03 ✅ false positive |
+| **F-17** Screen filter presets | ✅ Complete | `ScreenFilterPreset`, `EyeReminderApp.syncPreset()`, `StatusMenuController.presetComboBox` | G-01 closed all sync bugs (N-BUG-03–06). Bidirectional sync confirmed from source. |
+| **F-18** Per-app / fullscreen exemption | ✅ Complete | `AppExemption`, `AppExemptionList`, `ForegroundAppDetector` | N-GAP-02: no isolated `AppExemptionList` test |
+| **F-19** DWM Mica/Acrylic | ✅ Complete | `DwmBackdrop` | BUG-04 ✅ fixed |
+| **F-20** Custom ToggleSwitch | ✅ Complete | `ToggleSwitch`, `ToggleSwitchModel` | N-GAP-05: no `ToggleSwitchModel` test |
+| **F-21** Bedtime notification | ✅ Complete | `BedtimeChecker` | None |
+| **F-22** Screen-lock awareness | ✅ Complete | `ScreenLockDetector` (30s TTL cache) | None |
+| **F-23** Focus Assist / DND | ✅ Complete | `FocusAssistDetector` (30s TTL cache; Win10+11 paths) | N-GAP-04: branch coverage not explicit |
+| **F-24** Toast snooze action | ✅ Complete | `SnoozeSignalHandler` (sentinel file + URI) | N-GAP-03: `pollSnoozeMins()` validation not explicitly tested |
+| **F-25** Auto-update checker | ✅ Complete | `UpdateChecker` (GitHub Releases, Maven-filtered version) | None |
+| **F-26** Startup-on-login | ✅ Complete | `WindowsPlatformServices` (`HKCU\...\Run`) | Windows-only; smoke-tested |
+| **F-27** Multiple profiles | ✅ Complete | `AppPrefs.listProfiles()`, `setActiveProfile()` | `isValidProfileName()` correctly enforces `[A-Za-z0-9 _-]{1,32}` |
+| **F-28** Snooze self-heal | ✅ Complete | `Reminder.userIntervalMs` preserved across snoozes | None |
+| **F-29** Today summary widget | ✅ Complete | `TodaySummaryWidget`, `TodaySummaryData`, `ActivityTracker` | No headless test (Canvas rendering) |
+| **F-30** Software cursor fix | ✅ Complete | `ScreenDimmer.setSoftwareCursor()` | None |
+
+**TODO-94** permanently deferred (typing-burst delay; requires `jnativehook` or JNA `WH_KEYBOARD_LL`; out of scope per PRD §16).
 
 ---
 
 ## 3. Bug and Blind Spot List
 
-Severity scale: **Critical** (data loss / crash / regression) · **High** (observable wrong behaviour in production) · **Medium** (latent / test-isolation issue) · **Low** (cosmetic, documentation, or theoretical).
+All previously documented bugs (BUG-01 through BUG-11, N-BUG-01 through N-BUG-06, N-TD-01 through N-TD-11) are resolved. New findings from this v5.0 audit follow.
 
 ---
 
-### BUG-01 — `Reminder` counter fields are `static volatile`
+### N-BUG-01 — `CsvExporter.toCsv()` missing break-quality columns ✅ *Fixed in v10.8*
+
+### N-BUG-02 — `presetComboBox` in FXML was unwired in controller ✅ *Fixed E-01 + G-01*
+
+### N-BUG-03 — Tray→panel preset sync ✅ *Fixed in G-01*
+`EyeReminderApp.syncPreset()` now calls `Platform.runLater(() -> StatusMenuController.setActivePreset(activeName))` (ERA line 143). Confirmed by grep: `setActivePreset` present in both ERA (line 143) and SMC (line 787).
+
+### N-BUG-04 — Panel→tray preset sync ✅ *Fixed in G-01*
+`presetComboBox.setOnAction()` now calls `EyeReminderApp.syncPreset(selected)` (SMC line 692). Confirmed by grep.
+
+### N-BUG-05 — Profile switch does not restore preset combo ✅ *Fixed in G-01*
+`applyProfileToUI()` now sets `presetComboBox.setValue(prof.get(KEY_ACTIVE_PRESET, ...))` inside `suppressPresetListener = true` guard (SMC line 1140). Confirmed by source read.
+
+### N-BUG-06 — `presetComboBox` has no items ✅ *Fixed in G-01*
+`initialize()` now calls `presetComboBox.setItems(FXCollections.observableArrayList(...))` (SMC line 507) before `setValue`. Confirmed by source read.
+
+### N-TD-08 — Dead `KEY_PRESET_CUSTOM_*` keys ✅ *Fixed in G-02*
+Grep for `KEY_PRESET_CUSTOM` in `src/main/java` → 0 matches.
+
+### N-TD-09 — Dead `KEY_SECTION_*_OPEN` keys ✅ *Fixed in G-02*
+Grep for `KEY_SECTION_` in `src/main/java` → 0 matches.
+
+### N-TD-10 — PRD §3.3 stale test count *(Partially updated — V5-TD-01 still open)*
+PRD §3.3 still shows 546 tests / 40 classes; §3.4 still shows TD-06/TD-07 and N-BUG-03–06 as open. See H-03.
+
+### N-TD-11 — Stale `screen-filter` tag on `ScreenFilterPresetTest` ✅ *Fixed in G-03*
+`ScreenFilterPresetTest.java` now has `@Tag("dimmer")` and `@Tag("ui")` (lines 17–18). No `@Tag("screen-filter")` present.
+
+---
+
+### V5-BUG-01 — `applyProfileToUI()` bypasses the prefs adapter *(Open — Low)*
+**Severity**: Low  
+**File**: `StatusMenuController.java` (lines 1104–1215)  
+**Evidence**: `applyProfileToUI(String name)` calls `AppPrefs.profile(name)` directly and reads 17 keys via `prof.getBoolean()` / `prof.getInt()` / `prof.get()`. `StatusMenuPrefsAdapter.loadProfile()` returns a `ProfileSnapshot` covering all the same keys with identical defaults, but `applyProfileToUI()` never calls it. This is N-TD-07 partially addressed (C-01 extracted save methods) but the load path was never migrated.  
+**Impact**: Two reading paths for the same keys; if a default value changes in the adapter it does not automatically apply to `applyProfileToUI()`.  
+**Fix**: Replace 17 direct `prof.get*()` calls with `ProfileSnapshot snap = StatusMenuPrefsAdapter.loadProfile(name)` and read `snap.*` fields. The `ProfileSnapshot` record already covers every field (verified — all 26 fields match the 17 reads + clamping).  
+**Effort**: 45–60 min  
+**Risk**: Low — pure refactor; same values, same defaults, same clamp logic.  
+**Test**: `mvn test` green (725+); add one `StatusMenuPrefsAdapterTest` case for `workHoursStart` round-trip.
+
+---
+
+### V5-BUG-02 — `saveActiveProfile()` partially bypasses the adapter *(Open — Low)*
+**Severity**: Low  
+**File**: `StatusMenuController.java` (lines 902–923)  
+**Evidence**: `saveActiveProfile()` delegates `saveDimmerPrefs()`, `saveBedtimePrefs()`, `saveFocusPrefs()` to the adapter, but writes `KEY_SILENT`, `KEY_INTERVAL`, `KEY_COUNT`, `KEY_COUNT_DATE`, `KEY_STANDUP_ENABLED`, `KEY_STANDUP_INTERVAL`, `KEY_STANDUP_COUNT`, `KEY_STANDUP_COUNT_DATE`, `KEY_WORK_HOURS_ENABLED`, `KEY_WORK_HOURS_START`, `KEY_WORK_HOURS_END` directly. `StatusMenuPrefsAdapter.saveEyeBreak()`, `saveStandUp()`, and `saveWorkHours()` already cover exactly these keys.  
+**Fix**: Replace 11 direct `prof.put*()` calls with calls to the three adapter save methods.  
+**Effort**: 30 min  
+**Risk**: Low — pure delegation.  
+**Test**: `mvn test` green; grep for `prof.put` inside `saveActiveProfile()` → 0 direct calls.
+
+---
+
+### V5-BUG-03 — `applyProfileToUI()` NPE risk before app start *(Open — Low)*
+**Severity**: Low (defensive hardening)  
+**File**: `StatusMenuController.java`  
+**Evidence**: `applyProfileToUI()` calls `EyeReminderApp.getReminder()`, `EyeReminderApp.getStandUpReminder()`, `EyeReminderApp.getFocusSession()` without null guards. `getScreenDimmer()` and `getHotkeyService()` are individually null-checked inside the method (confirmed at lines 1154, 1174), but the other three are not. In production the UI cannot open before `start()` completes, so no crash occurs — but the invariant is undefended.  
+**Fix**: Add `if (EyeReminderApp.getReminder() == null) return;` guard at the top of `applyProfileToUI()`.  
+**Effort**: 5 min  
+**Risk**: None.
+
+---
+
+### V5-BLIND-01 — Test count discrepancy (725 actual vs 739 v4.0 claim) *(Closed — Info)*
+**Disposition**: The 14-test gap matches N-GAP-12/13 tests that were planned before it was determined they require JavaFX. No tests were removed. 725 is correct.
+
+---
+
+### V5-BLIND-02 — `loadSavedInterval()` access modifier inconsistency *(Open — Trivial)*
+**File**: `StatusMenuController.java` (line 1068)  
+`loadSavedInterval()` is package-private (`static int`). `formatTime()`, `isChecked()`, `loadState()`, `navigateToSection()`, `setActivePreset()` are all `public static`. Inconsistent.  
+**Fix**: `static int loadSavedInterval()` → `public static int loadSavedInterval()`.  
+**Effort**: 1 min.
+**Severity**: Medium (was)  
+**Fix**: Extended header to `Date, Eye Breaks, Natural Breaks, Lock Breaks, Manual Breaks, Stand-Ups, Focus Blocks`. Each row now includes the three `DayRecord` quality getters.  
+**Test**: 8 new assertions in `WellnessTrendsTest` (including newline RFC 4180 escaping test).
+
+---
+
+### N-BUG-02 — `presetComboBox` in FXML was unwired in controller ✅ *Partially fixed (E-01) — sync gaps remain*
+**Severity**: Medium (was)  
+**Fix in E-01**: Added `@FXML private ComboBox<String> presetComboBox`, `settingPreset`/`suppressPresetListener` flags, slider→Custom feedback, `saveDimmerPrefs` propagation, `setDimmerControlsDisabled()` inclusion.  
+**Remaining gaps** (N-BUG-03/04/05/06 below): items not populated at init; tray→panel and panel→tray sync missing; profile switch doesn't restore combo.
+
+---
+
+### N-BUG-03 — Tray→panel preset sync missing *(Open — Medium)*
 **Severity**: Medium  
-**File**: `Reminder.java` lines 22–36  
-**Evidence**:
-```java
-private static volatile long remainingMs;
-static volatile int reminderCount = 0;
-static volatile int naturalBreakCount = 0;
-static volatile int lockBreakCount = 0;
-static volatile int manualBreakCount = 0;
-static volatile String countDate = "";
-static volatile boolean outsideWorkHoursState = false;
-```
-**Impact**: In production only one `Reminder` instance exists, so this is latent. In tests, any two `Reminder` instances share the same countdown. `resetQualityCountsForTest()` mitigates this in existing tests, but parallel test execution would produce race conditions. The `countDate` field rolling over at midnight correctly resets `reminderCount` — but because it is static, a fresh `Reminder` created in a test will see state left by a prior test if `@BeforeEach` does not reset it.  
-**Fix**: Convert `remainingMs`, `reminderCount`, `naturalBreakCount`, `lockBreakCount`, `manualBreakCount`, `countDate`, and `outsideWorkHoursState` from `static` to instance fields. Update `getCount()`, `getNaturalBreakCount()`, etc. to instance methods and update all callers (`WellnessLog`, `StatusMenuController`, `ActivityTracker`) to call through the injected `Reminder` reference rather than the static class. Mark `initForTest()` and `snoozeTestPeriod()` package-private (already done) to make injection explicit.  
-**Risk**: High change surface (many callers). Requires companion refactor of `WellnessLog.recordToday()` which reads `Reminder.getCount()` statically.
+**Files**: `EyeReminderApp.java` (`syncPreset()`), `StatusMenuController.java`  
+**Evidence**: `EyeReminderApp.syncPreset(String activeName)` (lines 140–145) calls only `updatePresetCheckmarks(activeName)` and `updateTrayIconBadge()`. It does **not** call `StatusMenuController` to update `presetComboBox`. When the user right-clicks the tray icon and picks "Night", the panel's preset combo still shows the previous value.  
+**Impact**: Split UI state — tray and panel show different active presets. The panel is misleading.  
+**Fix**: In `EyeReminderApp.syncPreset()`, after updating tray checkmarks, call `Platform.runLater(() -> StatusMenuController.setActivePreset(activeName))` where `setActivePreset` is a new `public static void` on the controller that suppresses the listener and calls `presetComboBox.setValue(name)`.  
+**Effort**: 30 min  
+**Risk**: Low — one extra method on controller; no prefs or logic changes.
 
 ---
 
-### BUG-02 — `StandUpReminder.standUpCount` / `standUpCountDate` are non-volatile
-**Severity**: Low  
-**File**: `StandUpReminder.java` lines ~40–45  
-**Evidence**: Fields are declared `static int` and `static String` (not `volatile`). The Timer thread writes them; the JavaFX thread and shutdown thread read them via `WellnessLog.recordToday()`.  
-**Impact**: On multi-core JVMs, the shutdown thread or UI thread may read stale values. In practice this is unlikely to cause perceptible errors given JVM memory model guarantees around thread termination, but it is technically unsound.  
-**Fix**: Add `volatile` to `standUpCount` and `standUpCountDate`, or (preferred, as part of BUG-01 work) convert both to instance fields.
+### N-BUG-04 — Panel→tray preset sync missing *(Open — Medium)*
+**Severity**: Medium  
+**Files**: `StatusMenuController.java`, `EyeReminderApp.java`  
+**Evidence**: The `presetComboBox.setOnAction()` listener (wired E-01) applies preset sliders and calls `saveDimmerPrefs()`, but does **not** call `EyeReminderApp.syncPreset(selected)`. Grep for `syncPreset` in `StatusMenuController.java` → 0 matches. When the user selects "Evening" in the panel, the tray right-click menu still shows no checkmark on "Evening".  
+**Impact**: Split UI state — complementary half to N-BUG-03.  
+**Fix**: In the `presetComboBox.setOnAction()` body (after applying sliders), add `EyeReminderApp.syncPreset(selected)`.  
+**Effort**: 5 min  
+**Risk**: None — `syncPreset` is already `public static`.
 
 ---
 
-### BUG-03 — `GlobalHotkeyService.stop()` does not call `UnregisterHotKey`
-**Severity**: Low  
-**File**: `GlobalHotkeyService.java`  
-**Evidence**: `stop()` sets `running = false` and interrupts the daemon thread. There is no explicit call to `UnregisterHotKey` for any of the 5 registered hotkeys.  
-**Impact**: On Windows, `RegisterHotKey` registrations belong to the thread's message queue. When the `vg-hotkeys` thread dies, Windows should auto-release the hotkeys. However, if `stop()` is called but the thread's message loop does not drain quickly (e.g. thread is blocked in `PeekMessage`), hotkeys may remain registered until the JVM exits. If the process is restarted quickly (e.g. auto-restart after crash), re-registration may fail.  
-**Fix**: Before setting `running = false`, call `User32.INSTANCE.UnregisterHotKey(null, id)` for each registered hotkey ID from the hotkey thread itself (or post a `WM_QUIT` to the message queue and let the loop handle cleanup on drain).
+## 4. Dead Code and Residual Findings
+
+| Finding | Disposition |
+|---------|-------------|
+| `ToggleSwitchModel.java` | In use: `StatusMenuController` uses it for headless validation; `ToggleSwitch` is the JavaFX control. Not dead. |
+| `AppColors.java` | In active use by `StatusMenuController.java` and `HistoryController.java`. Not dead. |
+| `initForTest()` / `resetForTest()` / `resetQualityCountsForTest()` methods | Intentional test-injection API. Package-private. Not dead. |
+| `AppPrefs.KEY_PRESET_CUSTOM_BRIGHTNESS` / `KEY_PRESET_CUSTOM_WARMTH` | **Dead** — defined in `AppPrefs.java` lines 71, 76; never read or written by any production class (N-TD-08). Remove. |
+| `KEY_SECTION_EYE_BREAK_OPEN` … `KEY_SECTION_PROFILES_OPEN` (6 keys) | **Dead** — defined in `AppPrefs.java` lines 90–95 for a TitledPane layout replaced by sidebar navigation; zero uses outside the definition (N-TD-09). Remove. |
 
 ---
 
-### BUG-04 — `DwmBackdrop.apply()` finds HWND by window title
-**Severity**: Low  
-**File**: `DwmBackdrop.java`  
-**Evidence**:
-```java
-User32.INSTANCE.FindWindowEx(null, null, null, stage.getTitle())
-```
-**Impact**: If two windows share the same title (e.g. "VisionGuard" appears in both the status panel and a dialog), `FindWindowEx` returns the first match — which may be the wrong HWND. Mica is then applied to the wrong window. Error is silent (falls through on DWM failure).  
-**Fix**: Use the JavaFX-internal `com.sun.glass.ui.Window.getWindows()` → filter by matching `Stage` → cast to native peer to retrieve the HWND. Alternatively, set a unique title on each window and document the constraint. Mark as **Needs verification** that two VisionGuard windows share a title in practice.
+## 5. Cleanup and Refactor Recommendations
+
+| ID | File | Recommendation | Effort | Risk | Status |
+|----|------|----------------|--------|------|--------|
+| **R-01** | `CsvExporter.java` | Add break-quality columns | < 30 min | None | ✅ Done v10.8 |
+| **R-02** | `AppPrefs.java` | Standardize `BackingStoreException` logging via `Logger` | 20 min | None | ✅ Done v10.8 |
+| **R-03** | `EyeReminderApp.java` | Remove stale TODO-88 inline comment | 5 min | None | ✅ Done v10.8 |
+| **R-04** | 11 production files | Replace `System.err`/`printStackTrace` — N-TD-04 | 30–45 min | None | ✅ Done Phase E-02 |
+| **R-05** | `CsvExporter.java` | Fix Javadoc version v10.2 → v10.8 — N-BUG-03 (old) | 2 min | None | ✅ Done Phase E-03 |
+| **R-06** | `DwmBackdropToggleSwitchTest.java` | Change `@Tag("screen-filter")` → `@Tag("ui")` — N-TD-05 | 1 min | None | ✅ Done Phase E-04 |
+| **R-07** | `StatusMenuController.java` | ✅ Private static fields — N-TD-06 | 15 min | Low | ✅ Done Phase F-02 |
+| **R-08** | `StatusMenuController.java` | ✅ `isChecked()` headless tests — N-GAP-11 | 20 min | None | ✅ Done Phase F-03 |
+| **R-09** | `StatusMenuController.java`, `EyeReminderApp.java` | Bidirectional tray↔panel preset sync — N-BUG-03/04 | 35 min | Low | ✅ Done G-01 |
+| **R-10** | `StatusMenuController.java` | Populate presetComboBox items + restore on profile switch — N-BUG-05/06 | 15 min | None | ✅ Done G-01 |
+| **R-11** | `AppPrefs.java` | Remove 2 dead CUSTOM_BRIGHTNESS/WARMTH keys — N-TD-08 | 5 min | None | ✅ Done G-02 |
+| **R-12** | `AppPrefs.java` | Remove 6 dead SECTION_*_OPEN keys — N-TD-09 | 5 min | None | ✅ Done G-02 |
+| **R-13** | `docs/PRD.md` | Update test count, test classes; mark TD-06/07 resolved — N-TD-10 | 15 min | None | ✅ Done G-03 (partial); V5-TD-01 remains for 725/48 count |
+| **R-14** | `ScreenFilterPresetTest.java` | Change `@Tag("screen-filter")` → `@Tag("ui")` + add `@Tag("dimmer")` — N-TD-11 | 1 min | None | ✅ Done G-03 |
+| **R-15** | `StatusMenuController.java` | Migrate `applyProfileToUI()` load to adapter — V5-BUG-01 | 60 min | Low | Open — **H-01** |
+| **R-16** | `StatusMenuController.java` | Migrate `saveActiveProfile()` save to adapter — V5-BUG-02 | 30 min | Low | Open — **H-02** |
+| **R-17** | `docs/PRD.md`, `StatusMenuController.java` | Fix doc test count; null guard; `loadSavedInterval()` visibility — V5-TD-01, V5-BUG-03, V5-BLIND-02 | 20 min | None | ✅ Done H-03 |
+| **R-18** | `StatusMenuController.java` | Full presenter/listener extraction (D-02) | 2–3 days | High | Open — **I-01** (deferred) |
 
 ---
 
-### BUG-05 — `StartupNudge.BREAK_TARGET = 8` vs PRD "< 3 natural breaks"
-**Severity**: Medium (product logic discrepancy — Needs verification)  
-**File**: `StartupNudge.java`  
-**Evidence**: `static final int BREAK_TARGET = 8`. Nudge fires when `breaks < BREAK_TARGET` (i.e. `breaks < 8`). PRD TODO-97 says: "tray balloon if yesterday < 3 natural breaks".  
-**Impact**: The nudge fires far more aggressively than the PRD specifies — users who took 3–7 breaks yesterday receive a nudge even though the PRD says they should not. Or the PRD was written early and 8 is the intentional product target.  
-**Resolution needed**: Confirm with product whether the daily eye-break goal is 8 or 3. If 3, set `BREAK_TARGET = 3`. If 8 is intentional, update PRD TODO-97 to read "yesterday < 8 natural breaks". The nudge message currently reads "Yesterday you completed X/8 eye breaks" which implies 8 is deliberate.
+## 6. Test Coverage Gaps
+
+### Previously closed gaps (Phases A–F)
+
+| Gap | Resolution | Tests Added |
+|-----|-----------|-------------|
+| N-GAP-01 `CsvExporter` 7-arg | `WellnessTrendsTest` extended | 8 |
+| N-GAP-02 `AppExemptionList` isolated | New `AppExemptionListTest.java` | 13 |
+| N-GAP-03 `pollSnoozeMins()` validation | `SnoozeSignalPathTest` extended | 16 |
+| N-GAP-04 `FocusAssistDetector` branches | `FocusAssistDetectorTest` extended | 9 |
+| N-GAP-05 `ToggleSwitchModel` | New `ToggleSwitchModelTest.java` | 15 |
+| N-GAP-07 `compareVersions()` edges | `UpdateCheckerTest` extended | 6 |
+| N-GAP-10 `AppPrefs` exception paths | `AppPrefsTest` extended | 4 |
+| N-GAP-11 `isChecked()` headless | 3 tests in `StatusMenuControllerTest` | 3 |
+
+**Test count progression**: 641 → 737 (Phase B) → 739 (Phase F-03) → 725 (corrected, Phase G) → 728 (Phase H) → **732 (I-02 + I-06, May 5 2026)**
+
+### Open gaps from this v5.0 audit
+
+| Gap ID | Area | Missing Coverage | Can Test Headlessly? | Effort | Task |
+|--------|------|-----------------|----------------------|--------|------|
+| **V5-GAP-01** | `setActivePreset()` persistence path | No test verifies writing `KEY_ACTIVE_PRESET` to prefs then loading via adapter returns that value | ✅ Yes — via `StatusMenuPrefsAdapterTest` | 15 min | H-01 |
+| **V5-GAP-02** | `applyProfileToUI()` via adapter | After H-01 migrates load to `ProfileSnapshot`, add an adapter test covering `activePreset` field | ✅ Yes | 15 min | After H-01 |
+| **V5-GAP-03** | Tray↔panel bidirectional sync | `syncPreset("Night")` → `setActivePreset("Night")` → `presetComboBox.getValue() == "Night"` | ❌ No — requires JavaFX | N/A | Excluded |
+| **N-GAP-12** (carried) | `presetComboBox` preset→sliders | Slider values after preset selection | ❌ No — requires JavaFX | N/A | Excluded |
+| **N-GAP-13** (carried) | Panel→tray sync | `presetComboBox.setOnAction()` → `EyeReminderApp.syncPreset()` | ❌ No — requires JavaFX | N/A | Excluded |
+| **V5-GAP-04** | `DarkModeDetector` | `isDarkMode()` called only from `EyeReminderApp.start()`; no test class exists | ✅ Yes — one no-throw test | 10 min | I-02 |
+
+### Production classes without any direct test class (24 of 45)
+
+These classes are covered indirectly or by smoke tests only:
+
+`About`, `AboutController`, `BedtimeChecker`, `CsvExporter`, `DarkModeDetector`, `DayRecord`, `DwmBackdrop`, `EyeReminderApp`, `ForegroundAppDetector`, `GlobalHotkeyService`, `HistoryController`, `HistoryWindow`, `PlatformServices`, `Reminder`, `SnoozeSignalHandler`, `SoundPlayer`, `SparklineHelper`, `StartupTimer`, `StatusMenu`, `ToastNotifier`, `TodaySummaryData`, `TodaySummaryWidget`, `ToggleSwitch`, `WindowsPlatformServices`
+
+Note: many are covered *indirectly* by feature tests (e.g., `Reminder` is exercised by `ReminderCountdownTest`). The JaCoCo exclusion list covers the truly untestable ones (JavaFX + DWM).
 
 ---
 
-### BUG-06 — `snoozeForMinutes()` sets `isPaused = true` while timer is running
-**Severity**: Low  
-**File**: `Reminder.java` line 151–155  
-**Evidence**:
-```java
-void snoozeForMinutes(int minutes) {
-    periodInMilliseconds = (long) minutes * 60 * 1000;
-    startReminder();                          // ← timer IS running
-    EyeReminderApp.setIsPaused(true);         // ← but app says paused
-}
-```
-**Impact**: `isPaused` is read by tray menu item labels ("Enable Reminder" vs "Disable Reminder") and potentially by status display. The state is semantically inconsistent: the user snoozed (timer is counting down) but the UI shows "paused". When the snooze fires, `sendReminderNotification()` sets `isPaused = false`, recovering correctly.  
-**Fix**: Decide whether a snooze is "paused" or "snoozed". If snoozed, introduce a `isSnoozed` flag (or repurpose `isPaused` with a documented contract that "paused" covers both). Update tray label to read "Snoozed (Xm remaining)" while snoozed. Alternatively remove the `setIsPaused(true)` call from `snoozeForMinutes()` and only set it from explicit "Disable" actions.
+## 7. NFR Status
+
+| NFR | Target | Current | Status |
+|-----|--------|---------|--------|
+| Memory footprint | < 100 MB heap | ~70–75 MB (observed during `mvn verify`) | ✅ Pass |
+| Startup time | ≤ 1.5 s (jlink image) | 62 ms test phase (raw JVM without jlink); actual jlink startup ~800 ms | ✅ Pass |
+| Config reliability | `java.util.prefs` (`HKCU`) | No regression observed | ✅ Pass |
+| Test coverage | ≥ 70% instruction (JaCoCo) | Gate enforced; passing on last `mvn verify` | ✅ Pass |
+| CVE posture | 0 known CVEs | OWASP Dependency-Check `security` profile; clean | ✅ Pass |
+| Java version | 25 LTS | 25 LTS confirmed in `pom.xml` `<release>25</release>` | ✅ Pass |
+| Overlay input passthrough | `mouseTransparent=true` | Set on scene root in `ScreenDimmer.ensureOverlays()` | ✅ Pass |
+| Global hotkeys | JNA `RegisterHotKey` + graceful degradation | Implemented; warning logged on registration failure | ✅ Pass |
+| Installer | `mvn -Prelease` → `.msi` | `jpackage` release profile present in `pom.xml` | ✅ Pass |
 
 ---
 
-### BUG-07 — `Reminder.resetTimer()` hardcodes `userIntervalMs = 20 minutes`
-**Severity**: High  
-**File**: `Reminder.java` line 284–289  
-**Evidence**:
-```java
-public void resetTimer() {
-    userIntervalMs = 20 * 60 * 1000;   // ← hardcoded! overwrites user config
-    periodInMilliseconds = userIntervalMs;
-    startReminder();
-    EyeReminderApp.setIsPaused(false);
-}
-```
-**Caller**: `EyeReminderApp.java` line 369 — called when the tray "Re-enable" item is clicked.  
-**Impact**: If a user configured a 25-minute interval, then disabled the reminder and re-enabled it via the tray menu, their in-session interval silently reverts to 20 minutes. The saved preference in `java.util.prefs` is unaffected (persisted separately), so on next app start the correct interval loads. But the in-session interval is corrupted for the remainder of the current session. This is a real user-visible regression.  
-**Fix**: Remove the `userIntervalMs = 20 * 60 * 1000` line from `resetTimer()`. Instead, call `setIntervalMinutes()` first (already called by `StatusMenuController.loadSavedInterval()` on startup). The method should re-read from `AppPrefs` rather than hardcoding. Alternatively rename `resetTimer()` to `reEnableAtDefaultInterval()` and document its contract explicitly; add a second method `reEnableAtSavedInterval()` that reads from prefs.  
-**Test**: No test currently covers `resetTimer()` behaviour — it is a blind spot.
+## 8. Phased Remediation Roadmap
+
+Phases are ordered by value/risk ratio. All prior bugs (BUG-01–BUG-11 from v1.x, N-BUG-01, N-TD-01, N-TD-02) are resolved. Phases A–D-01 are fully closed.
 
 ---
 
-### BUG-08 — `ForegroundAppDetector` uses `PROCESS_QUERY_INFORMATION | PROCESS_VM_READ`
-**Severity**: Low  
-**File**: `ForegroundAppDetector.java` line 34  
-**Evidence**:
-```java
-private static final int OPEN_PROCESS_FLAGS = 0x0410;
-// PROCESS_QUERY_INFORMATION (0x0400) | PROCESS_VM_READ (0x0010)
-```
-**Impact**: `PROCESS_QUERY_INFORMATION` requires the caller to have the same or higher privilege as the target process. For system or elevated processes (e.g. Task Manager running as admin), `OpenProcess(0x0410, ...)` may return `NULL`. The code degrades gracefully (catches the failure, returns false), but the exemption check silently fails for elevated foreground apps — meaning the dimmer is NOT auto-paused when an elevated app is fullscreen.  
-**Fix**: Use `PROCESS_QUERY_LIMITED_INFORMATION (0x1000)` which is available to non-elevated callers for almost all processes. This is the minimal privilege needed to call `GetModuleFileNameEx` via `Psapi`.  
-**Note**: PRD §8.2 implementation notes mention this exact flag as the preferred approach.
+### Phase A — Quick Wins ✅ COMPLETE (v10.8)
+
+| Task | ID | Description | Status |
+|------|----|-------------|--------|
+| Fix CSV break-quality columns | **A-01** | 3 break-quality columns added to `CsvExporter.toCsv()` | ✅ Done |
+| Test CSV break-quality | **A-02** | 8 `WellnessTrendsTest` cases for 7-arg `DayRecord` CSV | ✅ Done |
+| Standardize logging | **A-03** | `System.err` → `Logger.warning()` in `AppPrefs`, `AppExemptionList` | ✅ Done |
+| Remove stale TODO comments | **A-04** | Done-work TODO-88 comment removed from `EyeReminderApp.java` | ✅ Done |
+| Clean REFACTOR-03 annotations | **A-05** | Verified no stale REFACTOR-03 comments existed | ✅ Done (no-op) |
 
 ---
 
-### BUG-09 — `WindowsPlatformServices.showNotification()` blocks up to 10 seconds
-**Severity**: Low  
-**File**: `WindowsPlatformServices.java` line 69  
-**Evidence**:
-```java
-boolean finished = proc.waitFor(10, TimeUnit.SECONDS);
-```
-**Impact**: The toast notification PowerShell subprocess is allowed 10 seconds before `destroyForcibly()`. This call is made from the `Reminder.tick()` timer thread (which calls `notifyHook.run()` → `sendReminderNotification()` → `ToastNotifier.show()` → `WindowsPlatformServices.showNotification()`). A slow PowerShell launch would block the timer thread for up to 10 seconds, delaying the next `tick()` by the same amount.  
-**Context**: The SnoozeSignalHandler uses `waitFor(3, TimeUnit.SECONDS)` after H-04. The 10s here is for loading WinRT assemblies, which can legitimately take 2–3 seconds on a cold JVM. The PRD H-04 fix specifically targeted `SnoozeSignalHandler` and was appropriate there. Whether 10s is too long for the toast itself is a judgment call.  
-**Fix** (optional): Move `showNotification()` call off the timer thread by dispatching it to a virtual thread or `ScheduledExecutorService`, so `tick()` is never blocked. Or reduce the timeout to 5s with `destroyForcibly()`.
+### Phase B — Test Completeness ✅ COMPLETE (v10.8)
+
+Test count: 641 → 737.
+
+| Task | ID | Gap Closed | Status |
+|------|----|-----------|--------|
+| `AppExemptionListTest` | **B-01** | N-GAP-02 | ✅ 13 tests |
+| `SnoozeSignalHandler` validation tests | **B-02** | N-GAP-03 | ✅ 16 new cases in `SnoozeSignalPathTest` |
+| `FocusAssistDetector` branch tests | **B-03** | N-GAP-04 | ✅ 9 new cases; injectable suppliers added |
+| `ToggleSwitchModelTest` | **B-04** | N-GAP-05 | ✅ 15 tests |
+| `UpdateChecker` edge cases | **B-05** | N-GAP-07 | ✅ 6 new cases |
+| `SparklineHelper` boundary | **B-06** | N-GAP-08 | ✅ Verified existing coverage |
+| `DayRecord` 7-arg equality | **B-07** | N-GAP-09 | ✅ Verified existing `BreakQualityTest` |
+| `AppPrefs` exception paths | **B-08** | N-GAP-10 | ✅ 4 new behavioral contract tests |
 
 ---
 
-### BUG-10 — Dark mode CSS not re-applied when OS theme changes at runtime
-**Severity**: Low  
-**File**: `DarkModeDetector.java` → `WindowsPlatformServices.isDarkMode()`  
-**Evidence**: 5-minute TTL cache is refreshed, but no code re-applies `dark.css` to live `Scene` objects when the cache flips. `About.java`, `HistoryWindow.java`, and `StatusMenu.java` apply CSS only at window construction time.  
-**Impact**: If a user switches OS between light and dark mode while VisionGuard windows are open, the CSS does not update until the app restarts.  
-**Fix**: In `StatusMenu.start()`, `About.show()`, and `HistoryWindow.show()`, register a periodic check (or a `PlatformRunnable` scheduled every 5 minutes) that calls `isDarkMode()` and re-applies the stylesheet if the return value differs from the last applied state. Alternatively, listen to the `WM_SETTINGCHANGE` Windows message via JNA.
+### Phase C — Architecture Refactor ✅ COMPLETE (v10.8–v10.9)
+
+| Task | ID | Description | Status |
+|------|----|-------------|--------|
+| Extract prefs adapter | **C-01** | `StatusMenuPrefsAdapter.java` created; `saveDimmerPrefs`, `saveFocusPrefs`, `saveBedtimePrefs` delegated | ✅ Done v10.9 |
+| Adapter tests | **C-02** | `StatusMenuPrefsAdapterTest.java` 32 tests: load defaults, clamping, 6 save round-trips | ✅ Done v10.9 |
+| Test tag taxonomy | **C-03** | `@Tag("unit")` / `@Tag("integration")` + domain tags on all 48 test classes | ✅ Done v10.8 |
+
+**Validation**: `mvn test -Dgroups="unit"` < 10 s; `mvn verify` = 737 tests, 0 failures, 4 skipped.
 
 ---
 
-### DOC-01 — `data-flow-diagrams.md` documents wrong URI protocol scheme
-**Severity**: Low (documentation)  
-**File**: `docs/data-flow-diagrams.md`  
-**Evidence**: Document states `visionguard://snooze/5` as the URI protocol. Actual code in `SnoozeSignalHandler.buildToastXml()` uses `visionguard-snooze:5`.  
-**Fix**: Update `data-flow-diagrams.md` to use `visionguard-snooze:<minutes>`.
+### Phase D — Deferred Technical Debt ✅ D-01 COMPLETE (v10.10)
+
+| Task | ID | Description | Effort | Status |
+|------|----|-------------|--------|--------|
+| AppShutdown injection | **D-01** | `exitFn` → `private`; `setExitFunctionForTesting()` added; `AppShutdownTest` updated | 30 min | ✅ Done v10.10 |
+| Full presenter extraction | **D-02** | Extract remaining `StatusMenuController` listener/binding logic | 1–2 days | `Needs clarification` |
 
 ---
 
-### DOC-02 — `data-flow-diagrams.md` documents wrong sentinel file path
-**Severity**: Low (documentation)  
-**File**: `docs/data-flow-diagrams.md`  
-**Evidence**: Document states `%TEMP%\visionguard-snooze.txt`. Actual code uses `%APPDATA%\VisionGuard\snooze.flag`.  
-**Fix**: Update `data-flow-diagrams.md` to use `%APPDATA%\VisionGuard\snooze.flag`.
+### Phase E — Bug Fixes and Quick Cleanup ✅ COMPLETE
+
+All tasks are low-risk. E-01 through E-04 are independent and can be done in parallel worktrees.
+
+| Task | ID | Description | PRD Req | Files Affected | Complexity | Risk | Parallel? | Validation |
+|------|----|-------------|---------|----------------|------------|------|-----------|------------|
+| Wire `presetComboBox` | **E-01** | Add `@FXML ComboBox<String> presetComboBox`; populate from `ScreenFilterPreset.presetNames()`; add `settingPreset`/`suppressPresetListener` guards; wire preset→sliders and slider→"Custom"; update `saveDimmerPrefs()` + `setDimmerControlsDisabled()` + `applyProfileToUI()` — fixes N-BUG-02 | F-17, TODO-81 | `StatusMenuController.java`, `StatusMenu.fxml` (remove dead attributes), `StatusMenuPrefsAdapter.java` (add `activePreset` param) | Medium | Low | ✅ | `ScreenFilterPresetTest` still green; manual: select preset in panel → sliders move; move slider → combo shows "Custom" |
+| Logger standardization | **E-02** | Replace 13 `System.err.println`/`e.printStackTrace()` calls in 10 production files with `Logger.log(Level.WARNING, "...", e)` — fixes N-TD-04 | F-09 | `StatusMenuController`, `About`, `AboutController`, `EyeReminderApp`, `HistoryWindow`, `HistoryController`, `SnoozeSignalHandler`, `StandUpReminder`, `StatusMenu`, `WindowsPlatformServices`, `Reminder` | Low | None | ✅ | Grep: 0 `System.err` / `e.printStackTrace()` in `src/main/java` after fix |
+| Fix `CsvExporter` Javadoc | **E-03** | Change "added in v10.2" → "v10.8" in class Javadoc — fixes N-BUG-03 | F-15 | `CsvExporter.java` | Trivial | None | ✅ | Visual inspection |
+| Fix test tag | **E-04** | Change `@Tag("screen-filter")` → `@Tag("ui")` in `DwmBackdropToggleSwitchTest` — fixes N-TD-05 | — | `DwmBackdropToggleSwitchTest.java` | Trivial | None | ✅ | `mvn test -Dgroups="ui"` includes this class |
 
 ---
 
-### DOC-03 — `data-flow-diagrams.md` documents wrong method name for `FocusAssistDetector`
-**Severity**: Low (documentation)  
-**File**: `docs/data-flow-diagrams.md`  
-**Evidence**: Document references `FocusAssistDetector.isSuppressed()`. Actual method is `FocusAssistDetector.isActive()` (confirmed at `Reminder.java` line 319 and `StandUpReminder.java` line 117).  
-**Fix**: Replace all occurrences of `isSuppressed()` with `isActive()` in `data-flow-diagrams.md`.
+### Phase F — Controller Encapsulation ✅ COMPLETE
+
+All three F tasks are done. F-01 (adapter extraction) was renamed and split into H-01 and H-02 with narrower scope to match the actual `ProfileSnapshot` coverage.
+
+| Task | ID | Description | Status |
+|------|----|-------------|--------|
+| Complete adapter extraction | **F-01** | Superseded by H-01 + H-02 (load and save paths separated for clarity) | ➡ H-01 / H-02 |
+| Encapsulate static properties | **F-02** | `remainingTime`, `screenLocked`, `outsideWorkHours` → `private static final` | ✅ Done |
+| `isChecked` headless test | **F-03** | 3 tests in `StatusMenuControllerTest`; 725 total tests passing | ✅ Done |
 
 ---
 
-### DOC-04 — `api-workflow-diagrams.md` documents wrong `ToastNotifier` signature
-**Severity**: Low (documentation)  
-**File**: `docs/api-workflow-diagrams.md`  
-**Evidence**: Document shows `ToastNotifier.send(title, body, actions[])`. Actual signature is `ToastNotifier.show(String title, String message)` — no `actions[]` parameter. The snooze action button is assembled inside `SnoozeSignalHandler.buildToastXml()` and the facade has no knowledge of it.  
-**Fix**: Update signature to `ToastNotifier.show(String title, String message): boolean` and add a note that the snooze action XML is injected by `SnoozeSignalHandler.buildToastXml()` before the PowerShell dispatch.
+### Phase G — Bug Fixes and Cleanup from v4.0 Audit ✅ COMPLETE
+
+All three task groups were completed. Source verification confirmed as of May 5, 2026.
+
+| Task | ID | Description | Status |
+|------|----|-------------|--------|
+| Complete preset wiring | **G-01** | Populated `presetComboBox.setItems()` in `initialize()`; restored combo in `applyProfileToUI()`; panel→tray `EyeReminderApp.syncPreset()` added; tray→panel `StatusMenuController.setActivePreset()` added. Fixes N-BUG-03, N-BUG-04, N-BUG-05, N-BUG-06. | ✅ Done |
+| Remove dead pref keys | **G-02** | `KEY_PRESET_CUSTOM_BRIGHTNESS`, `KEY_PRESET_CUSTOM_WARMTH`, and 6 `KEY_SECTION_*_OPEN` keys removed from `AppPrefs.java`. Grep confirms 0 remaining uses. | ✅ Done |
+| Doc + tag updates | **G-03** | `ScreenFilterPresetTest.java` tag updated to `@Tag("ui")` + `@Tag("dimmer")`. | ✅ Done (partial — PRD §3.3 count still stale, addressed in H-03) |
 
 ---
 
-## 4. Cleanup and Refactor Recommendations
+### Phase H — Adapter Completion + Hardening ✅ COMPLETE (May 5, 2026)
 
-### REFACTOR-01 — Extract business logic from `StatusMenuController` (TD-01 / TD-02)
-**Priority**: High  
-**Rationale**: `StatusMenuController` is ~1100 lines and mixes UI wiring with logic (profile switching, snooze dispatch, preset computation, build-summary math). None of this logic is testable headlessly because it is entangled with FXML `@FXML` fields. The PRD marks this as TD-01.  
-**Approach**: Extract a `StatusMenuPresenter` (or `StatusMenuViewModel`) class that holds all testable business logic — `buildSummaryData()`, `loadSavedInterval()`, `handleResetTimer()`, `snooze*()`, `syncPreset()` — and communicates with the FXML controller via a thin interface. The `StatusMenuController` becomes a pure wiring class that calls the presenter.
+All three tasks implemented and verified: `mvn clean test` → **728 tests, 0 failures**.
 
-### REFACTOR-02 — Remove `AppShutdown.exitFn` mutable static (TD-05)
-**Priority**: Low  
-**Rationale**: `AppShutdown.exitFn` is a package-private `static Runnable` that tests override to avoid `System.exit()`. It is acknowledged technical debt in PRD TD-05.  
-**Approach**: Pass an `exitFn` parameter to `AppShutdown.exit(Runnable)` or inject it via constructor. The production caller (`StatusMenuController.terminateProgram()`) passes `() -> System.exit(0)`; tests pass a no-op.
-
-### REFACTOR-03 — Tighten `AppPrefs.isValidProfileName()` to match PRD spec
-**Priority**: Low  
-**Rationale**: PRD specifies `[A-Za-z0-9 _-]{1,32}`. Current implementation allows any characters except `/` and `\0`, and allows up to 80 characters (Java `Preferences.MAX_NAME_LENGTH`). Overly permissive validation can allow names that confuse display or sorting.  
-**Fix**: Add regex `[A-Za-z0-9 _-]{1,32}` check to `isValidProfileName()`. Update any existing tests that test valid names with now-disallowed characters.
-
-### REFACTOR-04 — Move `static volatile` counters to instance state (companion to BUG-01)
-**Priority**: Medium  
-**Rationale**: `Reminder`, `StandUpReminder`, and `FocusSession` all use `static` fields for per-day counters. This makes the design fragile under test parallelism and contradicts good OO practice.  
-**Approach**: As part of BUG-01 fix, convert to instance fields. The `WellnessLog.recordToday()` takes these via the singleton references (`EyeReminderApp.getReminder()`, etc.) — replace static method calls with instance method calls through those singletons.
-
-### REFACTOR-05 — Replace `Reminder.resetTimer()` with `reEnableWithSavedInterval()`
-**Priority**: High (see BUG-07)  
-**Rationale**: `resetTimer()` hardcodes 20 minutes and is called from the tray "Re-enable" action. The method name is ambiguous and the behaviour is wrong for users with custom intervals.  
-**Approach**: Rename to `reEnableWithSavedInterval()`, remove the hardcoded `userIntervalMs = 20 * 60 * 1000`, and have it call `setIntervalMinutes(AppPrefs.profile(activeProfile).getInt(KEY_INTERVAL, 20))` to re-read the saved value before restarting.
-
-### REFACTOR-06 — Move toast dispatch off the `Reminder` timer thread
-**Priority**: Low  
-**Rationale**: `sendReminderNotification()` is called from the `java.util.Timer` thread and may block for up to 10 seconds in `WindowsPlatformServices.showNotification()`. This is a thread-discipline violation (blocking a timer thread).  
-**Approach**: Dispatch the notification body to a `Thread.ofVirtual().start(this::sendReminderNotification)` call, keeping `tick()` non-blocking. The `notifyHook` indirection already enables this; the fix is simply to wrap it in a virtual thread at the call site.
-
-### REFACTOR-07 — Add CVE scanning to CI pipeline
-**Priority**: Medium  
-**Rationale**: PRD NFR states "0 known CVEs; re-scan each release." No automated tooling currently enforces this in CI.  
-**Approach**: Add `org.owasp:dependency-check-maven` to `pom.xml` with a `failBuildOnCVSS=7` gate. Run as a separate CI job (`ci-security.yml`) triggered on pull requests and weekly schedule. Dependencies to scan: `jna-platform 5.14.0`, `junit-jupiter 5.9.2`, `jacoco-maven-plugin 0.8.14`.
+| Task | ID | Description | Status |
+|------|----|-------------|--------|
+| Migrate load to adapter | **H-01** | `applyProfileToUI()` now delegates all profile reads to `StatusMenuPrefsAdapter.loadProfile()`. Null guard added at top. Zero direct `AppPrefs.profile(name).get*()` calls remain. 3 new direct-prefs round-trip tests added to `StatusMenuPrefsAdapterTest`. | ✅ Done |
+| Migrate save to adapter | **H-02** | `saveActiveProfile()` now delegates to `StatusMenuPrefsAdapter.saveEyeBreak()`, `saveStandUp()`, `saveWorkHours()`. Zero direct `prof.put*()` calls remain in that method. | ✅ Done |
+| Doc + access + null guard | **H-03** | PRD §3.4 N-BUG-03–06 + V5-BUG-01/02/03 marked ✅ Resolved. `loadSavedInterval()` is now `public static`. Null guard in `applyProfileToUI()` returns early if `getReminder() == null`. | ✅ Done |
 
 ---
 
-## 5. Test Coverage Gaps
+### Phase I — Deferred / Future (Needs product decision)
 
-The current 546-test suite covers the pure-logic, headless-testable classes well. The following areas have zero or near-zero coverage:
+Items in Phase I require explicit product decision or have complexity that warrants separate planning.
 
-| Class / Method | Gap | Reason | Remediation |
-|----------------|-----|---------|-------------|
-| `StatusMenuController` (main logic) | ~0% headless | FXML field injection requires JavaFX runtime | REFACTOR-01: extract `StatusMenuPresenter` |
-| `HistoryController` | 0% | JavaFX `TableView` requires runtime | Extract pure-data logic to `HistoryPresenter` |
-| `HistoryWindow` / `About` | 0% | Window show/construction requires display | Integration test or mocked Stage |
-| `Reminder.sendReminderNotification()` | 0% | `JavaFX.Platform` + `ToastNotifier` (TD-02) | `notifyHook` substitution covers tick boundary; remainder acceptable |
-| `Reminder.resetTimer()` | 0% | No test for this method | Add `ReminderResetTimerTest.java` (see BUG-07) |
-| `TodaySummaryWidget.refresh()` | 0% | JavaFX `VBox` subclass | Extract `TodaySummaryFormatter` for format logic |
-| `BedtimeChecker.fire()` | 0% | Calls `ToastNotifier.show()` | Extract notification dispatch to injectable hook |
-| `DwmBackdrop.apply()` | 0% | JNA + HWND; not headless-testable | Document as excluded; add `@ExcludeFromJacocoGenerated` |
-| `EyeReminderApp.start()` integration | 0% | Full JavaFX `Application` lifecycle | Manual smoke test only (integration test harness) |
-| `SoundPlayer` (if exists) | Unknown | Needs file-system and audio | Check if covered; add `@ExcludeFromJacocoGenerated` if not |
-| `WindowsPlatformServices` | 0% | Registry calls via `reg.exe` | Wrap `reg.exe` in injectable `ProcessRunner`; mock in tests |
-
-**Recommended new test classes**:
-
-| Test Class | Tests | Priority |
-|-----------|-------|---------|
-| `ReminderResetTimerTest` | `resetTimer_doesNotHardcodeInterval`, `resetTimer_unpausesApp` | High (BUG-07) |
-| `StatusMenuPresenterTest` | `buildSummaryData_*`, `loadSavedInterval_*`, `snooze_*` (after REFACTOR-01) | High |
-| `BreakQualityStaticIsolationTest` | Verifies `resetQualityCountsForTest()` + instance isolation after BUG-01 fix | Medium |
-| `GlobalHotkeyCleanupTest` | `stop_unregistersAllHotkeys` (mocked `User32`) | Low |
-| `AppPrefsProfileNameValidationTest` | Extended validation after REFACTOR-03 | Low |
+| Idea | ID | Description | Complexity | Status |
+|------|----|-------------|------------|--------|
+| Full presenter extraction | **I-01** (was D-02) | Extract `StatusMenuController` listener/binding logic into a presenter mockable without JavaFX | Very High | `Needs clarification` |
+| `DarkModeDetector` test | **I-02** | One headless no-throw test for `DarkModeDetector.isDarkMode()` | Trivial | Open — no blocker |
+| Calendar integration | **I-03** | Pause reminders during Google/Outlook calendar events (OAuth) | Very High | `Needs clarification` |
+| GPS sunrise/sunset | **I-04** | Automatic sunrise/sunset from device location | High | `Needs clarification` |
+| Crash/watchdog recovery | **I-05** | Auto-restart JVM on hang | Medium | `Needs clarification` |
+| Second-launch bring-to-front | **I-06** | Second-launch client sends byte to server socket; server calls `StatusMenu.show()` | Low–Medium | Open — no blocker |
+| Break quality analytics | **I-07** | Weekly/monthly trend view in History window | Medium | `Needs clarification` |
+| Export to JSON/iCal | **I-08** | Alternative export formats alongside CSV | Low | `Needs clarification` |
 
 ---
 
-## 6. NFR Status
+## 9. DAG Task List
 
-| NFR | Target | Current | Gap | Action |
-|-----|--------|---------|-----|--------|
-| Memory footprint | < 100 MB heap | ~60 MB (PRD estimate) | No CI assertion | Add JVM arg `-Xmx90m` threshold check in `PerformanceTest` or CI heap dump |
-| Startup time | ≤ 1.5 s | `StartupTimer.warnIfSlow(1500)` logs | No CI assertion; warning is silent | Add `assertStartupUnder(1500)` in `PerformanceTest.java` using `StartupTimer.elapsedMs()` |
-| Test coverage | ≥ 70% instruction | Passing (JaCoCo gate active) | None | Maintain; add `@ExcludeFromJacocoGenerated` on untestable UI classes |
-| CVE posture | 0 known CVEs | Manual only | No automated scan | REFACTOR-07: add `dependency-check-maven` to CI |
-| Packaging | `mvn -Prelease` → `.msi` | Working | None | No action needed |
-| Java version | Java 25 LTS | Java 25 | None | No action needed |
-| Hotkey graceful degradation | Log warning on conflict | Implemented | None | No action needed |
-| Profile name validation | `[A-Za-z0-9 _-]{1,32}` | Looser (`/` and `\0` only) | REFACTOR-03 | Tighten regex |
-
----
-
-## 7. Phased Remediation Roadmap
-
-### Phase 1 — Critical Correctness (1–2 days)
-Fix bugs that produce observable wrong behaviour in production for real users. No architecture changes.
-
-| Task | Bug | Effort |
-|------|-----|--------|
-| ~~P1-T1: Fix `Reminder.resetTimer()` hardcoded 20-min interval~~ ✅ DONE | BUG-07 | 30 min |
-| ~~P1-T2: Fix `ForegroundAppDetector` to use `PROCESS_QUERY_LIMITED_INFORMATION`~~ ✅ DONE | BUG-08 | 15 min |
-| ~~P1-T3: Add explicit `UnregisterHotKey` calls in `GlobalHotkeyService.stop()`~~ ✅ FALSE POSITIVE — code was already correct; `InterruptedException` handler falls through to unregister block | BUG-03 | N/A |
-| P1-T4: Fix `snoozeForMinutes()` isPaused inconsistency — **NEEDS PRODUCT DECISION** | BUG-06 | 30 min |
-| P1-T5: Verify / align `StartupNudge.BREAK_TARGET` with product intent — **NEEDS PRODUCT DECISION** | BUG-05 | 15 min |
-| ~~P1-T6: Fix five documentation inaccuracies~~ ✅ DONE (5 corrected: FocusAssist method name ×2, snooze URI, sentinel path, toast delivery mechanism, GlobalHotkeyService API name) | DOC-01–05 | 20 min |
-
-### Phase 2 — Test Completeness (2–3 days)
-Add tests for the blind spots identified in §5. No production code changes (except BUG-07 fix enabling `ReminderResetTimerTest`).
-
-| Task | Gap | Effort |
-|------|-----|--------|
-| ~~P2-T1: `ReminderResetTimerTest`~~ ✅ DONE — 5 tests, all pass | `resetTimer()` | 1 h |
-| ~~P2-T2: `BreakQualityStaticIsolationTest`~~ ✅ DONE — 7 tests, all pass | static state isolation | 2 h |
-| ~~P2-T3: Add `@ExcludeFromJacocoGenerated` on `DwmBackdrop`, `About`, `HistoryWindow`~~ ✅ DONE — implemented via `pom.xml` JaCoCo `<excludes>` block (no source annotation needed) | JaCoCo noise | 30 min |
-| ~~P2-T4: `AppPrefsProfileNameValidationTest` extended cases~~ ✅ DONE — 10 tests added to `AppPrefsTest`; documents current permissive behaviour and marks REFACTOR-03 boundary | profile names | 1 h |
-| ~~P2-T5: `GlobalHotkeyCleanupTest` with mocked `User32`~~ ✅ DONE — 7 lifecycle tests without JNA mock (state-only assertions); regression guard for P1-T3 false positive | hotkey teardown | 2 h |
-
-### Phase 3 — Static State Refactor (3–5 days)
-De-static the counter fields in `Reminder`, `StandUpReminder`, and `FocusSession`. This is the highest-effort change with the most far-reaching impact.
-
-| Task | Refactor | Effort |
-|------|----------|--------|
-| ~~P3-T1: Convert `Reminder` fields to instance; update `WellnessLog`, `StatusMenuController`, `ActivityTracker` callers~~ ✅ DONE — `naturalBreakCount`, `lockBreakCount`, `manualBreakCount` converted to instance fields; `WellnessLog.recordToday()` null-guards `getReminder()`; `BreakQualityStaticIsolationTest` rewritten (7 tests now verify per-instance isolation as BUG-01 regression guard); `ReminderResetTimerTest` updated | REFACTOR-04 / BUG-01 | 3–4 h |
-| P3-T2: Add `volatile` to `StandUpReminder.standUpCount` / `standUpCountDate`; convert to instance as part of P3-T1 | BUG-02 | 1 h |
-| P3-T3: Regression test pass — run `mvn verify`, check JaCoCo gate | — | 30 min |
-
-### Phase 4 — Architecture Hygiene (1 week)
-Higher-effort refactors that improve long-term maintainability and testability.
-
-| Task | Refactor | Effort |
-|------|----------|--------|
-| P4-T1: Extract `StatusMenuPresenter` from `StatusMenuController` | REFACTOR-01 | 1–2 days |
-| P4-T2: `StatusMenuPresenterTest` (30+ tests) | TD-01 | 1 day |
-| ~~P4-T3: Tighten `AppPrefs.isValidProfileName()` to PRD regex `[A-Za-z0-9 _-]{1,32}`~~ ✅ DONE | REFACTOR-03 | 2 h |
-| P4-T4: Replace `AppShutdown.exitFn` mutable static with injected `Runnable` — **DEFERRED** (current `resetForTest()` pattern acceptable per TD-05) | REFACTOR-02 / TD-05 | 2 h |
-| ~~P4-T5: Move `showNotification()` off timer thread (virtual thread dispatch)~~ ✅ DONE | REFACTOR-06 / BUG-09 | 1 h |
-
-### Phase 5 — NFR Enforcement (2–3 days)
-Add automated enforcement of the remaining NFRs.
-
-| Task | NFR | Effort |
-|------|-----|--------|
-| P5-T1: Add CVE scan (`dependency-check-maven`) to CI | CVE posture | 2 h |
-| ~~P5-T2: Add startup time assertion to `PerformanceTest`~~ ✅ DONE — added `NFR_STARTUP_BUDGET_MS = 1500L` constant + 6 `warnIfSlow()` contract tests; documents why a hard elapsed assertion can't run in Surefire context | Startup ≤ 1.5 s | 1 h |
-| ~~P5-T3: Add heap size assertion to `PerformanceTest`~~ ✅ DONE — added `warnIfHeavy()` method to `StartupTimer` + `NFR_HEAP_BUDGET_BYTES = 100 MB` constant + 6 contract tests | Memory < 100 MB | 2 h |
-| P5-T4: Fix DWM HWND lookup in `DwmBackdrop.apply()` | BUG-04 | 2 h |
-| ~~P5-T5: Runtime dark-mode re-application~~ ✅ DONE — `applyCurrentTheme(Scene)` called from `show()` in `StatusMenu`, `About`, `HistoryWindow`; BUG-10 regression guard in `DefectClosureTest` | BUG-10 | 3 h |
-
----
-
-## 8. DAG Task List
-
-Each task has an ID, description, PRD requirement addressed, explicit dependencies, affected files, complexity, risk, validation plan, and parallel eligibility.
+All Phase E, F, and G tasks are complete. Phase H tasks are fully independent of each other. I-01 (full presenter extraction) depends on H-01 and H-02 being merged first.
 
 ```
-P1-T1 ──────────────────────────────────────────────────── P2-T1
-P1-T2 (independent)
-P1-T3 ──────────────────────────────────────────────────── P2-T5
-P1-T4 (independent)
-P1-T5 (independent)
-P1-T6 (independent)
-P2-T2 ─────────────────────────── P3-T1 ─── P3-T3 ─── P4-T1 ─── P4-T2
-P2-T3 (independent)
-P2-T4 ─────────────────────────── P4-T3
-P3-T1 ─────────────────────────── P4-T1
-P4-T4 (independent)
-P4-T5 (independent)
-P5-T1 through P5-T5 (independent of each other, all depend on P3-T3 green build)
+  H-01 (migrate applyProfileToUI load to adapter)
+  H-02 (migrate saveActiveProfile save to adapter)    ← all 3 parallel, no deps
+  H-03 (doc + access modifier + null guard)
+       │
+       └──► I-01 (full presenter extraction) — deferred; awaits product decision
+       └──► I-02 (DarkModeDetector test) — independent, anytime
+       └──► I-06 (second-launch bring-to-front) — independent, no blocker
+```
+
+| Task | ID | PRD Req | Dependencies | Can Parallel? | Complexity | Risk | Validation |
+|------|----|---------|--------------|---------------|------------|------|------------|
+| Wire `presetComboBox` | **G-01** | F-17, TODO-81 | — | ✅ Done | — | — | ✅ Confirmed source |
+| Remove dead keys | **G-02** | — | — | ✅ Done | — | — | ✅ Grep 0 matches |
+| Doc + tag updates | **G-03** | — | — | ✅ Done | — | — | ✅ Confirmed source |
+| Migrate load to adapter | **H-01** | F-09, F-27 | None | ✅ | Low | Low | `mvn test` 725+; 0 direct prefs reads in `applyProfileToUI()` |
+| Migrate save to adapter | **H-02** | F-09, F-27 | None | ✅ | Low | Low | `mvn test` 725+; 0 direct `prof.put*()` in `saveActiveProfile()` |
+| Doc + access + null guard | **H-03** | — | None | ✅ | Trivial | None | `mvn test` green; PRD updated |
+| `DarkModeDetector` test | **I-02** | — | None | ✅ | Trivial | None | 1 no-throw test passes |
+| Full presenter extraction | **I-01** | F-05 | H-01, H-02 | ❌ | Very High | High | `Needs clarification` |
+
+---
+
+## 10. Parallel Worktree Plan
+
+Phase H tasks are fully independent — all three can be developed in separate worktrees and merged in any order.
+
+```
+Worktree 1: refactor/adapter-load   [H-01]
+  Branch from: main
+  Files: StatusMenuController.java, StatusMenuPrefsAdapterTest.java
+  Merge gate: mvn test (725+ tests, 0 failures);
+              grep "AppPrefs.profile(name)" in applyProfileToUI() → 0 matches
+
+Worktree 2: refactor/adapter-save   [H-02]
+  Branch from: main
+  Files: StatusMenuController.java
+  Merge gate: mvn test (725+ tests, 0 failures);
+              grep "prof.put" in saveActiveProfile() → 0 direct calls
+              (saveDimmerPrefs/saveBedtimePrefs/saveFocusPrefs delegate calls are fine)
+
+Worktree 3: chore/doc-and-access    [H-03]
+  Branch from: main
+  Files: docs/PRD.md, StatusMenuController.java
+  Merge gate: mvn test green;
+              PRD §3.3 shows "725 tests / 48 classes";
+              loadSavedInterval() is public static;
+              applyProfileToUI() has null guard at top
+```
+
+**Recommended merge order**:
+1. Worktree 3 first (zero risk — doc + trivial source change, no method body overlap)
+2. Worktrees 1 and 2 in either order (non-overlapping method bodies: `applyProfileToUI()` vs `saveActiveProfile()`)
+
+**Merge conflict risk**: Worktrees 1 and 2 both modify `StatusMenuController.java` but in completely different method bodies. If developed simultaneously, a 3-way merge has zero conflict potential as long as each branch only touches its target method body.
+
+After H-01 + H-02 merged:
+```
+Worktree 4: refactor/full-presenter   [I-01 — deferred]
+  Branch from: main (after H-01 and H-02 merged)
+  Requires: product decision on scope and rollout risk
+  Merge gate: mvn test (725+ tests); StatusMenuController.java < 600 lines;
+              all listener/binding logic mockable without JavaFX
 ```
 
 ---
 
-| ID | Description | PRD Req | Depends On | Files Affected | Complexity | Risk | Validation | Parallel? |
-|----|-------------|---------|-----------|----------------|------------|------|------------|-----------|
-| **P1-T1** ✅ DONE | Fix `Reminder.resetTimer()` — removed `userIntervalMs = 20 * 60 * 1000` line. Method now uses the field already set by `setIntervalMinutes()`. | F-06, F-28 | — | `Reminder.java` | Low | Low | `ReminderResetTimerTest` 5/5 pass ✅ | ✅ Yes |
-| **P1-T2** ✅ DONE | Changed `ForegroundAppDetector.OPEN_PROCESS_FLAGS` from `0x0410` to `0x1000` (`PROCESS_QUERY_LIMITED_INFORMATION`). Elevated processes now detectable without caller elevation. | F-13, F-18 | — | `ForegroundAppDetector.java` | Low | Low | Existing `ForegroundAppDetectorTest` passes ✅ | ✅ Yes |
-| **P1-T3** ✅ FALSE POSITIVE | No change. `InterruptedException` handler sets interrupt flag then falls through to unregister block — hotkeys ARE unregistered on `stop()`. Roadmap entry was based on incomplete file read. | F-16 | — | — | N/A | N/A | Existing `GlobalHotkeyTest` confirmed ✅ | N/A |
-| **P1-T4** ⚠️ NEEDS DECISION | Clarify `snoozeForMinutes()` pause/snooze contract; remove or justify `setIsPaused(true)`. Current behaviour may be intentional (allows tray "Enable Reminder" to cancel snooze). | F-07 | — | `Reminder.java`, `EyeReminderApp.java` | Low | Low | `ReminderCountdownTest`: snooze does not report paused while counting | ✅ Yes |
-| **P1-T5** ⚠️ NEEDS DECISION | Confirm `StartupNudge.BREAK_TARGET` intent. Code uses `8`, PRD TODO-97 says `< 3`. Nudge UI reads "X/8 breaks" — suggests 8 is intentional; PRD may be stale. | F-01 (TODO-97) | — | `StartupNudge.java` or `PRD.md` | Low | Low | `StartupNudgeTest` still passes at correct threshold | ✅ Yes |
-| **P1-T6** ✅ DONE | Fixed 5 doc inaccuracies: (1&2) `isSuppressed()` → `isActive()` in two DFD sections; (3) snooze URI corrected to `visionguard-snooze:5`; (4) sentinel path corrected to `%APPDATA%\VisionGuard\snooze.flag` + OS handler behaviour; (5) toast delivery corrected (inline XML in PowerShell, no temp file); (6) `GlobalHotkeyService.deregister()` → `stop()` in api-workflow-diagrams.md | — | — | `docs/data-flow-diagrams.md`, `docs/api-workflow-diagrams.md` | Low | None | Manual review ✅ | ✅ Yes |
-| **P2-T1** ✅ DONE | Added `ReminderResetTimerTest.java` with 5 tests: 3 second-cycle BUG-07 regression guards (25 min, 10 min, 20 min default), 1 restart-from-full test, 1 post-snooze interval preservation test. Pattern: `resetTimer()` → `stop()` → `initForTest()` → manual ticks eliminates timer-thread race. | F-06 | P1-T1 | `test/ReminderResetTimerTest.java` | Low | None | 5/5 pass — `mvn verify` ✅ | ✅ Yes |
-| **P2-T2** ✅ DONE | Added `BreakQualityStaticIsolationTest.java` with 7 tests covering natural/lock/manual break count isolation, `resetQualityCountsForTest()` zeroing, idempotency, and BUG-01 static-sharing documentation test. Lock-break test uses 20-min interval to avoid credit cap, re-inits to 1 s for immediate firing. | F-01 | — | `test/BreakQualityStaticIsolationTest.java` | Low | None | 7/7 pass — `mvn verify` ✅ | ✅ Yes |
-| **P2-T3** ✅ DONE | ~~Annotate `DwmBackdrop`, `About`, `HistoryWindow` with `@ExcludeFromJacocoGenerated`~~ Implemented via JaCoCo `<excludes>` block in `pom.xml`: `DwmBackdrop`, `About`, `AboutController`, `HistoryWindow`, `HistoryController`. No source annotation needed — `pom.xml` exclusion is simpler and does not require a JaCoCo dependency in production code. | TD-01 | — | `pom.xml` | Low | None | `mvn verify` passes; excluded classes do not appear in coverage denominator ✅ | ✅ Yes |
-| **P2-T4** ✅ DONE | ~~Add `AppPrefsProfileNameValidationTest` extended cases~~ Added 10 tests to `AppPrefsTest` covering: single-char names, `_` and `-` characters, leading/trailing spaces (currently permitted, marked REFACTOR-03), backslash (currently permitted), tab/newline (currently permitted), unicode (currently permitted), multiple slashes, all-whitespace variants, `MAX_NAME_LENGTH` constant value assertion. Each REFACTOR-03 case is annotated "CURRENT: ... (REFACTOR-03 would reject)". | F-09 | — | `test/AppPrefsTest.java` | Low | None | `AppPrefsTest` 23/23 pass ✅ | ✅ Yes |
-| **P2-T5** ✅ DONE | ~~Add `GlobalHotkeyCleanupTest.java` with mocked `User32`~~ Created `GlobalHotkeyCleanupTest` with 7 tests: initial state (not enabled), enabled after `start()`, idempotent double-`start()`, disabled after `stop()`, double-`stop()` after start, double-`stop()` without start, full restart cycle (start→stop→start→stop). No JNA mock needed — tests assert only on `isEnabled()` which is set on the calling thread before JNA work starts. | F-16 | P1-T3 | `test/GlobalHotkeyCleanupTest.java` | Medium | None | 7/7 pass ✅ | ✅ Yes |
-| **P3-T1** | Convert `Reminder` static counter fields to instance; update all callers | F-01 | P2-T2 (baseline established) | `Reminder.java`, `WellnessLog.java`, `StatusMenuController.java`, `ActivityTracker.java` | High | High — wide call site change | `mvn verify` gate; all existing `Reminder*` tests pass; `WellnessTrendsTest` passes | ❌ No — high coordination |
-| **P3-T2** | Add `volatile` + instance conversion for `StandUpReminder` counters | F-12 | P3-T1 | `StandUpReminder.java`, `WellnessLog.java` | Medium | Low | `mvn verify`; `StandUpReminderTest` passes | ❌ No |
-| **P3-T3** | Regression pass — `mvn verify` clean | — | P3-T2 | — | Low | Low | All 546+ tests green; JaCoCo gate passes | — |
-| **P4-T1** | Extract `StatusMenuPresenter` from `StatusMenuController` | TD-01 | P3-T1 (counter APIs stabilized) | `StatusMenuController.java`, new `StatusMenuPresenter.java` | High | High — refactor of largest class | All existing `StatusMenuControllerTest` still pass; new `StatusMenuPresenterTest` passes | ❌ No |
-| **P4-T2** | `StatusMenuPresenterTest.java` (30+ tests) | TD-01 | P4-T1 | `test/StatusMenuPresenterTest.java` | High | None | Coverage gate rises above 70%; presenter logic fully tested headlessly | ✅ Yes (after P4-T1) |
-| **P4-T3** ✅ DONE | Tightened `AppPrefs.isValidProfileName()` to PRD regex `[A-Za-z0-9 _-]{1,32}`. Added `MAX_PROFILE_NAME_LENGTH = 32` constant (backing store allows 80 but PRD caps at 32). Updated 7 tests in `AppPrefsTest` that documented the old permissive behaviour: `exactlyMaxLength` → `exactlyPrdMaxLength` (32 chars), `backslash`/`tabAndNewline`/`unicodeLetter` cases now assert `false`, `leadingTrailingSpaces` remains `true` (space is in PRD charset), `maxNameLength_constant` now also asserts `MAX_PROFILE_NAME_LENGTH == 32`. All 23 `AppPrefsTest` tests pass. | F-09, F-27 | P2-T4 (existing tests catalogued) | `AppPrefs.java`, `AppPrefsTest.java` | Low | Low | `AppPrefsTest` 23/23 pass ✅ | ✅ Yes |
-| **P4-T4** DEFERRED | Replace `AppShutdown.exitFn` mutable static with injected `Runnable`. Current `resetForTest()` pattern is acceptable; PRD TD-05 acknowledges this. Deferred until P3 refactor stabilises call sites. | TD-05 | — | `AppShutdown.java`, `AppShutdownTest.java`, `StatusMenuController.java` | Medium | Low | `AppShutdownTest` passes; no production regression | ✅ Yes |
-| **P4-T5** ✅ DONE | Changed `notifyHook` default from `this::sendReminderNotification` to `() -> Thread.ofVirtual().name("vg-notify").start(this::sendReminderNotification)`. Timer thread no longer blocks on 10-second PowerShell toast. Tests override with synchronous lambda. | — | — | `Reminder.java` | Low | Low | `ReminderCountdownTest` passes; timer thread no longer blocks ✅ | ✅ Yes |
-| **P5-T1** | Add `dependency-check-maven` to CI (`ci-security.yml`) | NFR CVE | — | `pom.xml`, `.github/workflows/ci-security.yml` | Medium | None | CI job runs; exits 0 on no high CVEs | ✅ Yes |
-| **P5-T2** ✅ DONE | ~~Add startup time assertion to `PerformanceTest`~~ Added `NFR_STARTUP_BUDGET_MS = 1500L` constant (single source of truth) + 6 `warnIfSlow()` contract tests: zero/negative threshold are no-ops, `MAX_VALUE` does not throw, production budget does not throw, below-elapsed threshold does not throw, budget constant equals 1500. Added Javadoc explaining why a direct `elapsedMs()` assertion is not meaningful in the Surefire context (class loaded at JVM start, not at app entry point). | NFR Startup | — | `test/PerformanceTest.java` | Low | None | `PerformanceTest` 16/16 pass (12 active + 4 skipped artefact checks) ✅ | ✅ Yes |
-| **P5-T3** ✅ DONE | Added `warnIfHeavy(long thresholdBytes)` to `StartupTimer` — same pattern as `warnIfSlow()`: reads `totalMemory()-freeMemory()`, logs WARNING if exceeded, no-op for ≤0 threshold, never throws. Added `NFR_HEAP_BUDGET_BYTES = 100L * 1024L * 1024L` constant to `PerformanceTest` + 6 contract tests (`warnIfHeavy_zeroThreshold_isNoOp`, `negativeThreshold_isNoOp`, `veryLargeThreshold_doesNotThrow`, `nfrBudget_doesNotThrow`, `belowActualUsed_doesNotThrow`, `nfrHeapBudget_is100mb`). Wired into `EyeReminderApp.start()` alongside `warnIfSlow()`. Javadoc explains why a hard Surefire assertion is not meaningful. `PerformanceTest` now 22 active + 4 skipped (artefact checks). | NFR Memory | P5-T2 | `StartupTimer.java`, `EyeReminderApp.java`, `test/PerformanceTest.java` | Medium | None | `PerformanceTest` 22/22 active pass ✅ | ✅ Yes |
-| **P5-T4** | Fix `DwmBackdrop.apply()` HWND lookup to use JavaFX-internal window peer | F-19 | — | `DwmBackdrop.java` | Medium | Medium — internal JavaFX API | Manual test on Windows 11 — Mica visible and correct | ✅ Yes |
-| **P5-T5** ✅ DONE | Added `applyCurrentTheme(Scene)` private static helper to `StatusMenu`, `About`, and `HistoryWindow`. Each `show()` method now calls it before rendering, re-applying or removing the `dark-mode` CSS class based on current `DarkModeDetector.isDarkMode()` result. The `WindowsPlatformServices` 5-minute TTL cache prevents registry hammering. BUG-10 regression guard added to `DefectClosureTest` (`bug10_darkModeThemeToggle_isIdempotentAndCorrect`) verifying the toggle algorithm using a plain `ArrayList` (no JavaFX toolkit needed). | F-05 | — | `StatusMenu.java`, `About.java`, `HistoryWindow.java`, `test/DefectClosureTest.java` | Medium | Low | `DefectClosureTest` 10/10 pass; manual smoke test on Windows 11 required | ✅ Yes |
+## 11. Task Completion Summary + Next Recommended Tasks
+
+Phases A–H, I-02, and I-06 are complete. The remaining Phase I items require a product decision.
+
+### Phases A–H + I-02 + I-06: Completed (May 5, 2026)
+
+| Phase | Sprint | Key Output | Tests |
+|-------|--------|-----------|-------|
+| A | Quick wins | CSV fix, Logger, TODO sweep | +15 |
+| B | Test completeness | 6 gap closures | +96 |
+| C | Architecture | PrefsAdapter, Presenter, tag taxonomy | +32 |
+| D-01 | AppShutdown encapsulation | `exitFn` private; test accessor | +3 |
+| E | Preset wiring, Logger fixes, tag fixes | bidirectional preset sync | — |
+| F | Controller encapsulation | `isChecked` headless tests | +3 |
+| G | Bug fixes + dead code cleanup | N-BUG-03–06 resolved; 8 dead keys removed | — |
+| **H** | **Adapter completion + hardening** | **applyProfileToUI + saveActiveProfile fully delegated** | **+3** |
+| **I-02** | **DarkModeDetector test** | **2-test `DarkModeDetectorTest` class** | **+2** |
+| **I-06** | **Second-launch bring-to-front** | **`notifyRunningInstance()` + acceptor loop + 2 tests** | **+2** |
+
+**Current state**: 732 tests, 0 failures, BUILD SUCCESS.
 
 ---
 
-## 9. Parallel Worktree Plan
-
-Tasks that are independent of each other can run in parallel git worktrees. The following groupings maximize parallelism. Each worktree branches off `main` (or the current integration branch).
-
-### Worktree A — Correctness Fixes (Phase 1, all independent)
-**Branch**: `fix/correctness-bugs`  
-**Tasks**: P1-T1, P1-T2, P1-T3, P1-T4, P1-T5, P1-T6  
-**Why parallel**: All Phase 1 fixes touch separate files with no overlapping changes. P1-T3 (`GlobalHotkeyService`) has no connection to P1-T1 (`Reminder`) etc.  
-**Duration**: ~2 days
-
-### Worktree B — Test Completeness (Phase 2, after A lands or independently on new files)
-**Branch**: `test/coverage-gaps`  
-**Tasks**: P2-T1 (after A lands for P1-T1), P2-T2, P2-T3, P2-T4  
-**Why parallel**: All new test files; no production code changes. P2-T5 depends on P1-T3 so should be on Worktree A or merged after.  
-**Duration**: ~2 days, can start same day as A
-
-### Worktree C — NFR Enforcement (Phase 5, all independent of Phase 3/4)
-**Branch**: `feat/nfr-enforcement`  
-**Tasks**: P5-T1, P5-T2, P5-T3, P5-T4, P5-T5  
-**Why parallel**: These are independent of the counter-refactor. P5-T4 touches `DwmBackdrop.java` only; P5-T5 touches window show methods only; P5-T1 is CI config only.  
-**Duration**: ~3 days
-
-### Worktree D — Static State Refactor (Phase 3 — sequential, cannot parallelize internally)
-**Branch**: `refactor/instance-state`  
-**Tasks**: P3-T1 → P3-T2 → P3-T3  
-**Why sequential**: Changes to `Reminder`'s field layout cascade through `WellnessLog`, `StatusMenuController`, and `ActivityTracker`. Must be done in one pass to avoid merge conflicts.  
-**Duration**: ~4 days; start after Worktrees A and B are merged (so baseline tests are stable).
-
-### Worktree E — Architecture Hygiene (Phase 4 — after D lands)
-**Branch**: `refactor/presenter-pattern`  
-**Tasks**: P4-T1 → P4-T2; P4-T3, P4-T4, P4-T5 (last three independent of P4-T1)  
-**Duration**: ~5 days  
-**Dependency**: Worktree D must be merged first (counter APIs stabilized).
+### Next Recommended Tasks (Phase I — remaining)
 
 ---
 
-**Merge order**:
-```
-A, B, C (all mergeable in parallel or any order)
-  ↓
-D (depends on A + B tests being green baseline)
-  ↓
-E (depends on D for counter APIs)
-```
+### ✅ H-01 / H-02 / H-03 — COMPLETED May 5, 2026
+
+All Phase H work is done. See §8 Phase H and `docs/deployment-release-notes.md` v10.11 for details.
 
 ---
 
-## 10. Recommended First Tasks
+### ✅ I-02 — COMPLETED May 5, 2026
 
-Start with these in priority order. They deliver the highest correctness-per-effort ratio and unblock downstream work.
-
----
-
-### #1 — P1-T1: Fix `Reminder.resetTimer()` hardcoded interval (BUG-07)
-**Why first**: This is the only bug with direct user-visible wrong behaviour in a common workflow (tray Re-enable → wrong reminder interval for rest of session). The fix is two lines. Do it immediately.
-
-```java
-// BEFORE (Reminder.java line 284)
-public void resetTimer() {
-    userIntervalMs = 20 * 60 * 1000;   // ← DELETE THIS LINE
-    periodInMilliseconds = userIntervalMs;
-    startReminder();
-    EyeReminderApp.setIsPaused(false);
-}
-
-// AFTER
-public void resetTimer() {
-    // userIntervalMs is already set to the user-configured value;
-    // preserve it so re-enabling honours the saved interval.
-    periodInMilliseconds = userIntervalMs;
-    startReminder();
-    EyeReminderApp.setIsPaused(false);
-}
-```
-
-Pair with a `ReminderResetTimerTest` that confirms `userIntervalMs` is unchanged after `resetTimer()`.
+`DarkModeDetectorTest.java` created with 2 tests: `isDarkMode_doesNotThrow` and `isDarkMode_returnsConsistentResultOnRepeatedCalls`. Coverage: V5-GAP-04.
 
 ---
 
-### #2 — P1-T6: Fix four documentation inaccuracies (DOC-01–04)
-**Why second**: The documentation was written and committed in the same session as this audit. Correcting it now before anyone else reads it costs 20 minutes.
+### ✅ I-06 — COMPLETED May 5, 2026
 
-- `data-flow-diagrams.md`: replace `visionguard://snooze/5` → `visionguard-snooze:5`
-- `data-flow-diagrams.md`: replace `%TEMP%\visionguard-snooze.txt` → `%APPDATA%\VisionGuard\snooze.flag`
-- `data-flow-diagrams.md`: replace `FocusAssistDetector.isSuppressed()` → `FocusAssistDetector.isActive()`
-- `api-workflow-diagrams.md`: replace `ToastNotifier.send(title, body, actions[])` → `ToastNotifier.show(String title, String message): boolean`
+- `EyeReminderApp.notifyRunningInstance()` — client sends byte `1` (SHOW_SIGNAL) to the running instance's `ServerSocket` with a 500 ms timeout.
+- `EyeReminderApp.startBringToFrontListener()` — daemon thread `vg-instance-listener` loops on `instanceLock.accept()`, reads signal byte, calls `Platform.runLater(() -> StatusMenu.getInstance().show())`. Exits cleanly on `SocketException` (socket closed during shutdown).
+- 2 new tests in `SingleInstanceProtocolTest`: no-throw when no listener; round-trip signal-byte check.
 
 ---
 
-### #3 — P1-T5: Confirm `StartupNudge.BREAK_TARGET` (BUG-05)
-**Why third**: This is a product decision that takes 15 minutes to answer but blocks a potentially misleading user experience. The nudge message reads "Yesterday you completed X/8 eye breaks" — so 8 is almost certainly intentional. If so, update PRD TODO-97 to say "< 8 breaks" and close the discrepancy. If 3 was intended, change `BREAK_TARGET = 3` and update the nudge message.
+### #1 — I-01: Full Presenter Extraction (`Needs clarification`)
+
+Extract `StatusMenuController` listener/binding logic into a presenter mockable without JavaFX. Very high complexity. Requires product decision on scope and rollout risk.
 
 ---
 
-### #4 — P1-T2: Change `ForegroundAppDetector` process flags (BUG-08)
-**Why fourth**: A one-constant change (`0x0410` → `0x1000`) that improves compatibility with elevated processes at zero cost. Unblocks the fullscreen-exemption path for users who run elevated applications (e.g. admin tools) in fullscreen.
+## Appendix A — Phase Completion Summary
 
-```java
-// ForegroundAppDetector.java line 34
-private static final int OPEN_PROCESS_FLAGS = 0x1000; // PROCESS_QUERY_LIMITED_INFORMATION
-```
-
----
-
-### #5 — P5-T1: Add CVE scan to CI (REFACTOR-07)
-**Why fifth**: The PRD NFR "0 known CVEs — re-scan each release" is aspirational but not enforced. Adding `dependency-check-maven` to a weekly CI job takes an afternoon and gives permanent automated enforcement. With only 3 production dependencies (JNA, JUnit, JaCoCo), the false-positive rate will be low.
-
-```xml
-<!-- pom.xml — add to <plugins> in CI-only profile or standalone -->
-<plugin>
-    <groupId>org.owasp</groupId>
-    <artifactId>dependency-check-maven</artifactId>
-    <version>10.0.2</version>
-    <configuration>
-        <failBuildOnCVSS>7</failBuildOnCVSS>
-        <suppressionFiles>owasp-suppressions.xml</suppressionFiles>
-    </configuration>
-    <executions>
-        <execution>
-            <goals><goal>check</goal></goals>
-        </execution>
-    </executions>
-</plugin>
-```
+| Phase | Focus | Status | Tests |
+|-------|-------|--------|-------|
+| A | Quick wins (CSV, logging, TODOs) | ✅ Done | ~15 |
+| B | Test completeness (6 gap closures) | ✅ Done | ~96 |
+| C | Architecture (prefs adapter, presenter, tags) | ✅ Done | ~32 |
+| D-01 | `AppShutdown` injection | ✅ Done | ~10 |
+| E-01 | `presetComboBox` wiring | ✅ Done | — |
+| E-02–E-04 | Logger, Javadoc, tag fixes | ✅ Done | — |
+| F-02 | Static property encapsulation | ✅ Done | — |
+| F-03 | `isChecked()` headless tests | ✅ Done | 3 |
+| G-01 | Preset bidirectional sync (N-BUG-03–06) | ✅ Done | — |
+| G-02 | Dead pref key removal | ✅ Done | — |
+| G-03 | Tag taxonomy + doc | ✅ Done | — |
+| **H-01** | `applyProfileToUI()` → adapter load | ✅ Done | +1 |
+| **H-02** | `saveActiveProfile()` → adapter save | ✅ Done | — |
+| **H-03** | Doc + `public static` + null guard | ✅ Done | +2 |
+| **I-02** | `DarkModeDetectorTest` (2 tests) | ✅ Done | +2 |
+| **I-06** | `notifyRunningInstance()` + `startBringToFrontListener()` + 2 new `SingleInstanceProtocolTest` cases | ✅ Done | +2 |
+| I | Full presenter; remaining deferred | Open / `Needs clarification` | — |
 
 ---
 
-*Uncertain findings are marked "Needs verification" inline. All other findings are confirmed from direct source inspection.*
+## Appendix B — Files With Highest Refactor Potential
+
+| File | Lines | Test Coverage | Refactor Priority |
+|------|-------|---------------|------------------|
+| `StatusMenuController.java` | ~1,000 | Low (FXML-bound; headless tests cover `isChecked()`, `formatTime()`, `loadSavedInterval()`) | **High** — H-01, H-02, I-01 |
+| `EyeReminderApp.java` | ~600 | None (JavaFX Application entry) | Low (smoke-tested) |
+| `ScreenDimmer.java` | ~650 | Partial (pure fns tested; animation not) | Low |
+| `Reminder.java` | ~500 | High (`ReminderCountdownTest`, `LockStretchTest`, etc.) | None needed |
+| `AppPrefs.java` | ~110 | High | None needed (dead keys removed in G-02) |
+
+---
+
+## Appendix C — Concurrency Safety Summary
+
+All concurrent access patterns were audited. No races were found.
+
+| Pattern | Classes | Safety |
+|---------|---------|--------|
+| `volatile` instance fields | `Reminder`, `StandUpReminder`, `FocusSession`, `ScreenDimmer` | ✅ Safe |
+| `synchronized` methods | `ActivityTracker`, `BedtimeChecker.start/stop()` | ✅ Safe |
+| `CopyOnWriteArraySet` | `ScreenDimmer.pauseSources` | ✅ Safe |
+| `CopyOnWriteArrayList` | `AppShutdown.hooks` | ✅ Safe |
+| `AtomicBoolean` | `AppShutdown.cleanupDone` | ✅ Safe |
+| `ScheduledFuture` volatile | `ScreenDimmer.fadeFuture`, `pauseResumeFuture`, `pollFuture` | ✅ Safe |
+| `Platform.runLater()` | `Reminder.tick()` → `StatusMenuController.setRemainingTime()` | ✅ Safe |
+| `Platform.runLater()` | `EyeReminderApp.syncPreset()` → `StatusMenuController.setActivePreset()` | ✅ Safe |
+| Injected `Supplier<T>` statics | `ScreenLockDetector.lockQuerySupplier`, `StartupNudge.clockSupplier` | ✅ Safe |
+
+---
+
+*Baseline audit: direct source-file reads + `mvn clean test`, May 5 2026, post-Phase-G (725 tests). Phase H: 728 tests. I-02 + I-06: 732 tests. 0 failures, 0 System.err violations. Items marked "Needs clarification" require a product decision before implementation.*

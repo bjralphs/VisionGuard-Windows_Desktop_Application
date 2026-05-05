@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * ({@link SnoozeSignalHandler#pollSnoozeMins}).
  */
 @Tag("reminder")
+@Tag("unit")
 class NotificationActionTest {
 
     // ── buildToastXml ─────────────────────────────────────────────────────────

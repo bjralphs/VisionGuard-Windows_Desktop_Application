@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@code AppPrefs.root()} with default {@code true}" — is fully covered here.
  */
 @Tag("prefs")
+@Tag("unit")
 class AutoUpdateToggleTest {
 
     @AfterEach

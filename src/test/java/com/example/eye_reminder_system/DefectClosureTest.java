@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("wellness")
+@Tag("unit")
 class DefectClosureTest {
 
     @BeforeEach
@@ -45,9 +46,9 @@ class DefectClosureTest {
         ScreenLockDetector.resetCache();
 
         StandUpReminder r = new StandUpReminder();
-        int before = StandUpReminder.getCount();
+        int before = r.getCount();
         r.fire();
-        assertEquals(before, StandUpReminder.getCount(),
+        assertEquals(before, r.getCount(),
                 "Count must not increment while screen is locked (regression guard for BUG-B guard path)");
     }
 

@@ -2,6 +2,7 @@ package com.example.eye_reminder_system;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -17,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * from counter increments in {@link Reminder} through {@link DayRecord}
  * and {@link WellnessLog} persistence round-trips.
  */
+@Tag("wellness")
+@Tag("unit")
 class BreakQualityTest {
 
     private static final String TEST_DATE = "2026-01-10";

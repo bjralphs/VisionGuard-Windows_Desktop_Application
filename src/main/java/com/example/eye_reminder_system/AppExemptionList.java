@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.logging.Logger;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
@@ -28,6 +29,8 @@ public final class AppExemptionList {
 
     private static final String KEY_EXE = "exe";
     private static final String KEY_LABEL = "label";
+
+    private static final Logger LOG = Logger.getLogger(AppExemptionList.class.getName());
 
     private final Preferences node;
 
@@ -124,7 +127,7 @@ public final class AppExemptionList {
             }
             node.flush();
         } catch (BackingStoreException e) {
-            System.err.println("AppExemptionList: could not persist changes: " + e.getMessage());
+            LOG.warning("AppExemptionList: could not persist changes: " + e.getMessage());
         }
     }
 }

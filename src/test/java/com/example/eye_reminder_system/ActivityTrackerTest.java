@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * accumulator that drives the TodaySummaryWidget graph.
  */
 @Tag("startup")
+@Tag("unit")
 class ActivityTrackerTest {
 
     @BeforeEach

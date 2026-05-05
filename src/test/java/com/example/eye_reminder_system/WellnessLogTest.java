@@ -13,6 +13,7 @@ import java.util.prefs.Preferences;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("wellness")
+@Tag("unit")
 class WellnessLogTest {
 
     /**
@@ -134,5 +135,87 @@ class WellnessLogTest {
         }
         List<DayRecord> days = WellnessLog.loadRecentDays(3);
         assertTrue(days.size() <= 3, "loadRecentDays(3) must return at most 3 records");
+    }
+
+    // ── loadDateRangeWithZeros ────────────────────────────────────────────────
+
+    @Test
+    void loadDateRangeWithZeros_nullFrom_returnsEmpty() {
+        List<DayRecord> result = WellnessLog.loadDateRangeWithZeros(null, LocalDate.now());
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void loadDateRangeWithZeros_nullTo_returnsEmpty() {
+        List<DayRecord> result = WellnessLog.loadDateRangeWithZeros(LocalDate.now(), null);
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void loadDateRangeWithZeros_fromAfterTo_returnsEmpty() {
+        LocalDate from = LocalDate.of(2026, 1, 15);
+        LocalDate to = LocalDate.of(2026, 1, 10);
+        List<DayRecord> result = WellnessLog.loadDateRangeWithZeros(from, to);
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void loadDateRangeWithZeros_singleDay_returnsOneRecord() {
+        LocalDate day = LocalDate.of(2026, 1, 15);
+        List<DayRecord> result = WellnessLog.loadDateRangeWithZeros(day, day);
+        assertEquals(1, result.size());
+        assertEquals("2026-01-15", result.get(0).getDate());
+    }
+
+    @Test
+    void loadDateRangeWithZeros_exactCount() {
+        LocalDate from = LocalDate.of(2026, 1, 10);
+        LocalDate to = LocalDate.of(2026, 1, 16); // 7 days inclusive
+        List<DayRecord> result = WellnessLog.loadDateRangeWithZeros(from, to);
+        assertEquals(7, result.size());
+    }
+
+    @Test
+    void loadDateRangeWithZeros_oldestFirst() {
+        LocalDate from = LocalDate.of(2026, 1, 10);
+        LocalDate to = LocalDate.of(2026, 1, 12);
+        List<DayRecord> result = WellnessLog.loadDateRangeWithZeros(from, to);
+        assertEquals(3, result.size());
+        assertEquals("2026-01-10", result.get(0).getDate());
+        assertEquals("2026-01-11", result.get(1).getDate());
+        assertEquals("2026-01-12", result.get(2).getDate());
+    }
+
+    @Test
+    void loadDateRangeWithZeros_missingDayHasZeroValues() {
+        // Use a date far in the past that has no stored data
+        LocalDate past = LocalDate.of(2020, 6, 1);
+        List<DayRecord> result = WellnessLog.loadDateRangeWithZeros(past, past);
+        assertEquals(1, result.size());
+        DayRecord r = result.get(0);
+        assertEquals(0, r.getEyeBreaks());
+        assertEquals(0, r.getStandUps());
+        assertEquals(0, r.getFocusBlocks());
+    }
+
+    @Test
+    void loadDateRangeWithZeros_storedDayReturnsActualValues() throws BackingStoreException {
+        // Use fixed past dates to avoid collision with other tests
+        LocalDate target = LocalDate.of(2026, 1, 15);
+        WellnessLog.recordDay(target.toString(), 7, 3, 2);
+
+        List<DayRecord> result = WellnessLog.loadDateRangeWithZeros(
+                LocalDate.of(2026, 1, 14), LocalDate.of(2026, 1, 16));
+
+        DayRecord found = result.stream()
+                .filter(d -> d.getDate().equals(target.toString()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(7, found.getEyeBreaks());
+        assertEquals(3, found.getStandUps());
+        assertEquals(2, found.getFocusBlocks());
+
+        // cleanup
+        AppPrefs.root().node("history").node(target.toString()).removeNode();
     }
 }

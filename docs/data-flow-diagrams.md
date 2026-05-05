@@ -1,6 +1,6 @@
 # Data Flow Diagrams — VisionGuard
 
-**Version**: 10.1  
+**Version**: 10.7  
 **Date**: May 2026
 
 ---
@@ -175,7 +175,9 @@
     writes "activeProfile" key to global prefs node
            │
            ▼
-  StatusMenuController reloads all controls from new profile node
+  StatusMenuController.applyProfileToUI(name)
+    ├── StatusMenuPrefsAdapter.loadProfile(name) → ProfileSnapshot (26 fields, all clamped)
+    └── All UI controls populated from snapshot; subsystems updated inline
   All subsystems (Reminder, ScreenDimmer, etc.) re-read prefs on next cycle
 ```
 
@@ -192,6 +194,20 @@
   StandUpReminder.fire() → WellnessLog.recordStandUp()
   FocusSession.endWork()  → WellnessLog.recordFocusSession()
   AppShutdown.exit()      → WellnessLog.flush()  (final flush)
+
+  WellnessLog.recordToday() — counter access (BUG-02/BUG-11 fix):
+  ─────────────────────────────────
+  WellnessLog.recordToday()
+           │
+           ├──► StandUpReminder su = EyeReminderApp.getStandUpReminder()
+           │      if (su != null) su.resetCountIfNewDay()   // null-guard
+           │      int standUps = su != null ? su.getCount() : 0
+           │      (standUpCount is a volatile INSTANCE field — not static)
+           │
+           └──► FocusSession fs = EyeReminderApp.getFocusSession()
+                  if (fs != null) fs.resetCountIfNewDay()   // null-guard
+                  int blocks = fs != null ? fs.getBlocksCompleted() : 0
+                  (blocksCompleted is a volatile INSTANCE field — not static)
 
   Storage format (java.util.prefs):
   ─────────────────────────────────
@@ -220,6 +236,9 @@
            ▼
   CsvExporter.export(List<DayRecord>, File)
     → writes header + rows to UTF-8 CSV
+    → Header (v10.8+): Date, Eye Breaks, Natural Breaks, Lock Breaks, Manual Breaks, Stand-Ups, Focus Blocks
+    → 7 columns per row; break-quality columns are 0 for records predating v10.1
+    → date field RFC 4180-quoted if it contains comma, double-quote, or newline
 ```
 
 ---

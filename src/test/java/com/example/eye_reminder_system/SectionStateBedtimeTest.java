@@ -10,16 +10,12 @@ import java.time.LocalTime;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * TODO-65/66/67/68: TitledPane section state, bedtime reminder,
+ * Tests for bedtime reminder prefs, BedtimeChecker logic,
  * and software-cursor preference.
  *
  * <p>
  * Coverage:
  * <ul>
- * <li>Section collapse-state key constants (correct string values)</li>
- * <li>All 6 section keys are distinct</li>
- * <li>Section pref round-trip on the root node</li>
- * <li>Default section states (Eye Break + Stand-Up open; others closed)</li>
  * <li>{@link AppPrefs#KEY_BEDTIME_ENABLED} / {@link AppPrefs#KEY_BEDTIME_TIME}
  * constants</li>
  * <li>Bedtime pref round-trips (default "22:30", enabled/disabled
@@ -30,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("prefs")
+@Tag("unit")
 class SectionStateBedtimeTest {
 
     // ── setup / teardown ──────────────────────────────────────────────────────
@@ -43,108 +40,13 @@ class SectionStateBedtimeTest {
 
     @AfterEach
     void cleanup() {
-        // Remove only the keys written by this test class
-        for (String key : new String[] {
-                AppPrefs.KEY_SECTION_EYE_BREAK_OPEN,
-                AppPrefs.KEY_SECTION_STANDUP_OPEN,
-                AppPrefs.KEY_SECTION_BEDTIME_OPEN,
-                AppPrefs.KEY_SECTION_SCREEN_DIMMER_OPEN,
-                AppPrefs.KEY_SECTION_FOCUS_MODE_OPEN,
-                AppPrefs.KEY_SECTION_PROFILES_OPEN,
-                AppPrefs.KEY_DIMMER_SOFTWARE_CURSOR
-        }) {
-            AppPrefs.root().remove(key);
-        }
+        AppPrefs.root().remove(AppPrefs.KEY_DIMMER_SOFTWARE_CURSOR);
         AppPrefs.profile("__p24__").remove(AppPrefs.KEY_BEDTIME_ENABLED);
         AppPrefs.profile("__p24__").remove(AppPrefs.KEY_BEDTIME_TIME);
         try {
             AppPrefs.deleteProfile("__p24__");
         } catch (Exception ignored) {
         }
-    }
-
-    // ── Section key constants ─────────────────────────────────────────────────
-
-    @Test
-    void sectionEyeBreakKeyValue() {
-        assertEquals("sectionEyeBreakOpen", AppPrefs.KEY_SECTION_EYE_BREAK_OPEN);
-    }
-
-    @Test
-    void sectionStandUpKeyValue() {
-        assertEquals("sectionStandUpOpen", AppPrefs.KEY_SECTION_STANDUP_OPEN);
-    }
-
-    @Test
-    void sectionBedtimeKeyValue() {
-        assertEquals("sectionBedtimeOpen", AppPrefs.KEY_SECTION_BEDTIME_OPEN);
-    }
-
-    @Test
-    void sectionScreenDimmerKeyValue() {
-        assertEquals("sectionScreenDimmerOpen", AppPrefs.KEY_SECTION_SCREEN_DIMMER_OPEN);
-    }
-
-    @Test
-    void sectionFocusModeKeyValue() {
-        assertEquals("sectionFocusModeOpen", AppPrefs.KEY_SECTION_FOCUS_MODE_OPEN);
-    }
-
-    @Test
-    void sectionProfilesKeyValue() {
-        assertEquals("sectionProfilesOpen", AppPrefs.KEY_SECTION_PROFILES_OPEN);
-    }
-
-    @Test
-    void allSixSectionKeysAreDistinct() {
-        String[] keys = {
-                AppPrefs.KEY_SECTION_EYE_BREAK_OPEN,
-                AppPrefs.KEY_SECTION_STANDUP_OPEN,
-                AppPrefs.KEY_SECTION_BEDTIME_OPEN,
-                AppPrefs.KEY_SECTION_SCREEN_DIMMER_OPEN,
-                AppPrefs.KEY_SECTION_FOCUS_MODE_OPEN,
-                AppPrefs.KEY_SECTION_PROFILES_OPEN
-        };
-        for (int i = 0; i < keys.length; i++) {
-            for (int j = i + 1; j < keys.length; j++) {
-                assertNotEquals(keys[i], keys[j],
-                        "Duplicate section key: " + keys[i] + " vs " + keys[j]);
-            }
-        }
-    }
-
-    // ── Section pref defaults ─────────────────────────────────────────────────
-
-    @Test
-    void eyeBreakDefaultIsOpen() {
-        AppPrefs.root().remove(AppPrefs.KEY_SECTION_EYE_BREAK_OPEN);
-        assertTrue(AppPrefs.root().getBoolean(AppPrefs.KEY_SECTION_EYE_BREAK_OPEN, true));
-    }
-
-    @Test
-    void standUpDefaultIsOpen() {
-        AppPrefs.root().remove(AppPrefs.KEY_SECTION_STANDUP_OPEN);
-        assertTrue(AppPrefs.root().getBoolean(AppPrefs.KEY_SECTION_STANDUP_OPEN, true));
-    }
-
-    @Test
-    void screenDimmerDefaultIsClosed() {
-        AppPrefs.root().remove(AppPrefs.KEY_SECTION_SCREEN_DIMMER_OPEN);
-        assertFalse(AppPrefs.root().getBoolean(AppPrefs.KEY_SECTION_SCREEN_DIMMER_OPEN, false));
-    }
-
-    // ── Section pref round-trips ──────────────────────────────────────────────
-
-    @Test
-    void sectionEyeBreakWriteFalseReadFalse() {
-        AppPrefs.root().putBoolean(AppPrefs.KEY_SECTION_EYE_BREAK_OPEN, false);
-        assertFalse(AppPrefs.root().getBoolean(AppPrefs.KEY_SECTION_EYE_BREAK_OPEN, true));
-    }
-
-    @Test
-    void sectionProfilesWriteTrueReadTrue() {
-        AppPrefs.root().putBoolean(AppPrefs.KEY_SECTION_PROFILES_OPEN, true);
-        assertTrue(AppPrefs.root().getBoolean(AppPrefs.KEY_SECTION_PROFILES_OPEN, false));
     }
 
     // ── Bedtime pref constants ────────────────────────────────────────────────

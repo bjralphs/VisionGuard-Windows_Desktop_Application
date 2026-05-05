@@ -42,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * JNA work.
  */
 @Tag("hotkey")
+@Tag("unit")
 class GlobalHotkeyCleanupTest {
 
     private GlobalHotkeyService service;

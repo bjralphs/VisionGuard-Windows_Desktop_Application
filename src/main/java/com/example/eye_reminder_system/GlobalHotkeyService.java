@@ -178,5 +178,11 @@ public final class GlobalHotkeyService {
         prof.putInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, d.getBrightness());
         prof.putInt(AppPrefs.KEY_DIMMER_WARMTH, d.getWarmth());
         prof.putBoolean(AppPrefs.KEY_DIMMER_ENABLED, d.isEnabled());
+        // Brightness/warmth hotkeys override the current preset; persist the name
+        // so the status panel shows "Custom" (not the stale built-in name) after
+        // restart.
+        if (id != HK_TOGGLE) {
+            prof.put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName());
+        }
     }
 }

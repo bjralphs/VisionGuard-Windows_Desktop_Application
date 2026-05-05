@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("ui")
+@Tag("unit")
 class StatusMenuControllerTest {
 
     // ── formatTime ────────────────────────────────────────────────────────────
@@ -68,12 +69,39 @@ class StatusMenuControllerTest {
                 "loadSavedInterval() must return a value in [5, 120], got: " + interval);
     }
 
-    // ── loadState ─────────────────────────────────────────────────────────────
+    // ── isChecked / loadState ─────────────────────────────────────────────────
 
     @Test
-    void loadState_doesNotThrow() {
-        // Called from Reminder on a non-FX thread; must never throw
-        assertDoesNotThrow(StatusMenuController::loadState,
-                "loadState() must be safe to call from a non-JavaFX thread");
+    void isChecked_defaultFalse() {
+        // loadState() reads KEY_SILENT from the active profile; default is false
+        StatusMenuController.loadState();
+        assertFalse(StatusMenuController.isChecked(),
+                "isChecked() must default to false when KEY_SILENT is absent");
+    }
+
+    @Test
+    void isChecked_trueAfterPrefsWrite() {
+        String profile = AppPrefs.activeProfileName();
+        AppPrefs.profile(profile).putBoolean(AppPrefs.KEY_SILENT, true);
+        try {
+            StatusMenuController.loadState();
+            assertTrue(StatusMenuController.isChecked(),
+                    "isChecked() must return true after KEY_SILENT is set to true");
+        } finally {
+            AppPrefs.profile(profile).remove(AppPrefs.KEY_SILENT);
+        }
+    }
+
+    @Test
+    void isChecked_falseAfterPrefsReset() {
+        String profile = AppPrefs.activeProfileName();
+        AppPrefs.profile(profile).putBoolean(AppPrefs.KEY_SILENT, false);
+        try {
+            StatusMenuController.loadState();
+            assertFalse(StatusMenuController.isChecked(),
+                    "isChecked() must return false after KEY_SILENT is explicitly set to false");
+        } finally {
+            AppPrefs.profile(profile).remove(AppPrefs.KEY_SILENT);
+        }
     }
 }

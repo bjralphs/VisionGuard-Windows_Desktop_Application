@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * so screen-lock behaviour does not interfere with work-hours assertions.
  */
 @Tag("reminder")
+@Tag("unit")
 class WorkHoursGateTest {
 
     private static final long INTERVAL_MS = 3_000L; // 3 s — fast for tests

@@ -3,6 +3,8 @@ package com.example.eye_reminder_system;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Lightweight inter-process snooze signal using a sentinel file.
@@ -29,6 +31,8 @@ import java.util.concurrent.TimeUnit;
  * pipes, or local sockets.
  */
 public final class SnoozeSignalHandler {
+
+    private static final Logger LOG = Logger.getLogger(SnoozeSignalHandler.class.getName());
 
     /** Directory that holds the sentinel file — {@code %APPDATA%\VisionGuard}. */
     private static final String APPDATA = System.getenv().getOrDefault("APPDATA", System.getProperty("user.home"));
@@ -107,7 +111,7 @@ public final class SnoozeSignalHandler {
             run("reg", "add", base + "\\shell\\open\\command",
                     "/ve", "/d", handler, "/f");
         } catch (Exception e) {
-            System.err.println("SnoozeSignalHandler: protocol registration failed: " + e.getMessage());
+            LOG.log(Level.WARNING, "SnoozeSignalHandler: protocol registration failed", e);
         }
     }
 

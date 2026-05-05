@@ -7,12 +7,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("focus")
+@Tag("unit")
 class FocusSessionTest {
 
     @BeforeEach
     void resetCounter() {
-        // Reset static daily counter before each test
-        FocusSession.setBlocksCompleted(0, java.time.LocalDate.now().toString());
+        // No global state to reset — blocksCompleted is now an instance field.
+        // Each test that exercises the counter creates its own FocusSession instance,
+        // which starts with blocksCompleted = 0.
     }
 
     // ── formatRemaining() ─────────────────────────────────────────────────────
@@ -55,23 +57,26 @@ class FocusSessionTest {
 
     @Test
     void resetCountIfNewDay_sameDay_doesNotReset() {
-        FocusSession.setBlocksCompleted(3, java.time.LocalDate.now().toString());
-        FocusSession.resetCountIfNewDay();
-        assertEquals(3, FocusSession.getBlocksCompleted());
+        FocusSession fs = new FocusSession();
+        fs.setBlocksCompleted(3, java.time.LocalDate.now().toString());
+        fs.resetCountIfNewDay();
+        assertEquals(3, fs.getBlocksCompleted());
     }
 
     @Test
     void resetCountIfNewDay_pastDate_resetsCount() {
-        FocusSession.setBlocksCompleted(5, "2000-01-01"); // old date
-        FocusSession.resetCountIfNewDay();
-        assertEquals(0, FocusSession.getBlocksCompleted());
+        FocusSession fs = new FocusSession();
+        fs.setBlocksCompleted(5, "2000-01-01"); // old date
+        fs.resetCountIfNewDay();
+        assertEquals(0, fs.getBlocksCompleted());
     }
 
     @Test
     void resetCountIfNewDay_emptyDate_resetsCount() {
-        FocusSession.setBlocksCompleted(2, "");
-        FocusSession.resetCountIfNewDay();
-        assertEquals(0, FocusSession.getBlocksCompleted());
+        FocusSession fs = new FocusSession();
+        fs.setBlocksCompleted(2, "");
+        fs.resetCountIfNewDay();
+        assertEquals(0, fs.getBlocksCompleted());
     }
 
     // ── Accessor defaults ─────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 # Architecture Diagrams — VisionGuard
 
-**Version**: 10.1  
+**Version**: 10.7  
 **Date**: May 2026  
 **Platform**: Windows Desktop (Java 25 · JavaFX 18.0.2)
 
@@ -74,6 +74,7 @@ External Surfaces:
 │                  PRESENTATION LAYER                       │
 │                                                           │
 │   StatusMenu.fxml / StatusMenuController                 │
+│   StatusMenuPresenter   — pure computation (no JavaFX)   │
 │   About.fxml / AboutController                           │
 │   HistoryWindow + HistoryController                      │
 │   ToggleSwitch (custom control)                          │
@@ -84,7 +85,7 @@ External Surfaces:
 │                  APPLICATION LAYER                        │
 │                                                           │
 │   EyeReminderApp        — lifecycle orchestrator         │
-│   AppShutdown           — ordered teardown               │
+│   AppShutdown           — ordered teardown; exitFn private; test injection via setExitFunctionForTesting() │
 │   FocusSession          — Pomodoro state machine         │
 │   FocusSessionScheduler — timer management               │
 │   ActivityTracker       — today-session aggregation      │
@@ -114,15 +115,16 @@ External Surfaces:
 │   WindowsPlatformServices — Win32 via JNA                │
 │   PlatformServicesFactory — runtime selector             │
 │   DwmBackdrop           — DWM Mica/Acrylic API           │
+│                           (HWND via EnumWindows+PID; BUG-04 fix) │
 │   ForegroundAppDetector — GetForegroundWindow (JNA)      │
 │   ScreenLockDetector    — WTS session events (JNA)       │
 │   FocusAssistDetector   — Focus Assist registry query    │
+│                           (injectable dndSupplier/focusAssistSupplier; TTL cache 30s) │
 │   ToastNotifier         — Windows Toast XML dispatcher   │
 │   SoundPlayer           — javax.sound.sampled WAV        │
 │   AppExemption          — per-app dimmer pause rule      │
-│   AppExemptionList      — ordered exemption set          │
-│   AppPrefs              — java.util.prefs wrapper        │
-└──────────────────────────────────────────────────────────┘
+│   AppExemptionList      — ordered 20-cap FIFO exemption set │
+│   AppPrefs              — java.util.prefs wrapper (Logger-based exception handling) ││   StatusMenuPrefsAdapter — pure-Java prefs I/O adapter for StatusMenuController — no JavaFX |└──────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -142,10 +144,14 @@ java.util.Timer — Reminder         • tick() every 1 000 ms
                                      thread-safe read; writes are serialised)
 
 java.util.Timer — StandUpReminder  • Independent 1 000 ms tick
+                                   • standUpCount is a volatile instance field
+                                     (not static) — BUG-02 fix
                                    • Same Platform.runLater() pattern
 
 ScheduledExecutorService           • FocusSession phase transitions
   (FocusSession)                   • Single-threaded executor
+                                   • blocksCompleted is a volatile instance
+                                     field (not static) — BUG-11 fix
 
 ScheduledExecutorService           • animateTo() step every configurable ms
   (ScreenDimmer)                   • pollSmartDisable() every 2 000 ms

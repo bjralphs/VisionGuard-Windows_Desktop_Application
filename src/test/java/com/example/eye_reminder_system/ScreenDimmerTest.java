@@ -9,6 +9,7 @@ import java.time.LocalTime;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("dimmer")
+@Tag("unit")
 class ScreenDimmerTest {
 
     private static final LocalTime SUNRISE = LocalTime.of(6, 0);

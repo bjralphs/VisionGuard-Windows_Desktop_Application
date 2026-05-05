@@ -1,6 +1,8 @@
 package com.example.eye_reminder_system;
 
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Windows implementation of {@link PlatformServices}.
@@ -13,6 +15,8 @@ import java.util.concurrent.TimeUnit;
  * </ul>
  */
 final class WindowsPlatformServices implements PlatformServices {
+
+    private static final Logger LOG = Logger.getLogger(WindowsPlatformServices.class.getName());
 
     private static final String STARTUP_REG_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
     private static final String STARTUP_VALUE = "VisionGuard";
@@ -74,7 +78,7 @@ final class WindowsPlatformServices implements PlatformServices {
             int exit = proc.exitValue();
             return exit == 0;
         } catch (Exception e) {
-            System.err.println("Toast notification failed: " + e.getMessage());
+            LOG.log(Level.WARNING, "Toast notification failed", e);
             return false;
         }
     }
@@ -102,7 +106,7 @@ final class WindowsPlatformServices implements PlatformServices {
                         .start().waitFor();
             }
         } catch (Exception e) {
-            System.err.println("Startup registry update failed: " + e.getMessage());
+            LOG.log(Level.WARNING, "Startup registry update failed", e);
         }
     }
 

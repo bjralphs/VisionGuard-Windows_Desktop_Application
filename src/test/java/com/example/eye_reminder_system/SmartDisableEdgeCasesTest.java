@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * All tests are headless — no JavaFX toolkit required.
  */
 @Tag("dimmer")
+@Tag("unit")
 @DisplayName("Smart Disable Edge Cases – v8.2 edge-case & boundary coverage")
 class SmartDisableEdgeCasesTest {
 

@@ -12,8 +12,12 @@ import javafx.stage.Screen;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Objects;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class StatusMenu {
+
+    private static final Logger LOG = Logger.getLogger(StatusMenu.class.getName());
 
     private static final String FXML_PATH = "StatusMenu.fxml";
     private static final String WINDOW_TITLE = "VisionGuard - Protect Your Sight";
@@ -74,8 +78,7 @@ public class StatusMenu {
             });
 
         } catch (IOException e) {
-            System.err.println("Error initializing the StatusMenu window: " + e.getMessage());
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Error initializing the StatusMenu window", e);
         }
     }
 

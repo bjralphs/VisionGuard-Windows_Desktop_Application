@@ -17,8 +17,13 @@ import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class Reminder {
+
+    private static final Logger LOG = Logger.getLogger(Reminder.class.getName());
+
     private Timer timer;
 
     private volatile long remainingMs;
@@ -78,7 +83,8 @@ public class Reminder {
      * Test hook: replace with a side-effect-free lambda in unit tests to avoid
      * JavaFX/system calls.
      *
-     * <p>The production default dispatches {@link #sendReminderNotification()} on
+     * <p>
+     * The production default dispatches {@link #sendReminderNotification()} on
      * a virtual thread so the one-second {@link Timer} tick is never blocked by
      * the PowerShell toast subprocess (which can take several seconds on a cold
      * JVM). Tests override this with a synchronous lambda so assertions are
@@ -155,10 +161,20 @@ public class Reminder {
      * Delays the next reminder by {@code minutes} without changing the
      * user-configured interval. After the snooze fires, cadence returns to
      * the saved interval automatically.
+     *
+     * <p>
+     * <b>Design note (BUG-06 resolved — intentional):</b> {@code setIsPaused(true)}
+     * is set deliberately so that the system tray menu shows "Enable Reminder"
+     * during an active snooze. This means the tray "Enable Reminder" action
+     * cancels the snooze early, which is the intended UX. The timer IS still
+     * running; the paused flag here means "user has deferred, tray reflects
+     * deferral" rather than "timer is stopped".
      */
     void snoozeForMinutes(int minutes) {
         periodInMilliseconds = (long) minutes * 60 * 1000;
         startReminder();
+        // Intentional: marks the reminder as "paused" in the tray so that
+        // "Enable Reminder" acts as a snooze-cancel. See design note above.
         EyeReminderApp.setIsPaused(true);
     }
 
@@ -290,11 +306,14 @@ public class Reminder {
     }
 
     /**
-     * Re-enables the reminder after a manual disable (tray "Enable Reminder" action).
-     * Restarts the countdown using the user-configured interval ({@link #userIntervalMs});
+     * Re-enables the reminder after a manual disable (tray "Enable Reminder"
+     * action).
+     * Restarts the countdown using the user-configured interval
+     * ({@link #userIntervalMs});
      * does NOT reset the interval to the factory default.
      *
-     * <p>Contrast with {@link #resetTimerToUserInterval()} which resets the
+     * <p>
+     * Contrast with {@link #resetTimerToUserInterval()} which resets the
      * countdown <em>without</em> restarting the underlying {@link Timer}.
      */
     public void resetTimer() {
@@ -410,7 +429,7 @@ public class Reminder {
                 return;
             SoundPlayer.play(soundResource);
         } catch (UnsupportedAudioFileException | IOException | LineUnavailableException e) {
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Notification sound playback failed", e);
         }
     }
 

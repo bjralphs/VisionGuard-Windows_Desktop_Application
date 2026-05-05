@@ -23,14 +23,15 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("focus")
+@Tag("unit")
 class FocusSessionStateMachineTest {
 
     // ── FocusSession – setup / teardown ───────────────────────────────────────
 
     @BeforeEach
     void resetCounterAndLock() {
-        // Start each test with a clean counter and no screen lock simulation
-        FocusSession.setBlocksCompleted(0, LocalDate.now().toString());
+        // blocksCompleted is now an instance field — each test creates its own
+        // FocusSession with a fresh counter. Only the lock supplier needs resetting.
         ScreenLockDetector.lockQuerySupplier = null; // restore real supplier
         ScreenLockDetector.resetCache();
     }
@@ -168,13 +169,13 @@ class FocusSessionStateMachineTest {
     void tick_workBlockExpires_incrementsBlocksCompleted() {
         ScreenLockDetector.lockQuerySupplier = () -> false;
         ScreenLockDetector.resetCache();
-        FocusSession.setBlocksCompleted(2, LocalDate.now().toString());
 
         FocusSession fs = new FocusSession();
+        fs.setBlocksCompleted(2, LocalDate.now().toString()); // prime the counter on this instance
         fs.setTickCallback(null);
         fs.initStateForTest(FocusSession.State.WORK, 1);
         fs.tick();
-        assertEquals(3, FocusSession.getBlocksCompleted(),
+        assertEquals(3, fs.getBlocksCompleted(),
                 "Completing a WORK block must increment the daily block counter by 1");
     }
 
@@ -211,13 +212,13 @@ class FocusSessionStateMachineTest {
     void tick_breakBlockExpires_doesNotIncrementBlocksCompleted() {
         ScreenLockDetector.lockQuerySupplier = () -> false;
         ScreenLockDetector.resetCache();
-        FocusSession.setBlocksCompleted(5, LocalDate.now().toString());
 
         FocusSession fs = new FocusSession();
+        fs.setBlocksCompleted(5, LocalDate.now().toString()); // prime the counter on this instance
         fs.setTickCallback(null);
         fs.initStateForTest(FocusSession.State.BREAK, 1);
         fs.tick();
-        assertEquals(5, FocusSession.getBlocksCompleted(),
+        assertEquals(5, fs.getBlocksCompleted(),
                 "Completing a BREAK block must NOT increment the daily block counter");
     }
 

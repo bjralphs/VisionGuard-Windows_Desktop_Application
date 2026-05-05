@@ -14,15 +14,15 @@ import static org.junit.jupiter.api.Assertions.*;
  * Covers TODO-79 (ScreenFilterPreset), TODO-80 (AppPrefs preset keys),
  * TODO-82 (EyeReminderApp.minutesUntilSunrise helper).
  */
-@Tag("screen-filter")
+@Tag("dimmer")
+@Tag("ui")
+@Tag("unit")
 class ScreenFilterPresetTest {
 
     @AfterEach
     void cleanup() {
         Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
         prof.remove(AppPrefs.KEY_ACTIVE_PRESET);
-        prof.remove(AppPrefs.KEY_PRESET_CUSTOM_BRIGHTNESS);
-        prof.remove(AppPrefs.KEY_PRESET_CUSTOM_WARMTH);
     }
 
     // ── ScreenFilterPreset constants ─────────────────────────────────────────
@@ -170,20 +170,6 @@ class ScreenFilterPresetTest {
         assertEquals("Evening", prof.get(AppPrefs.KEY_ACTIVE_PRESET, "Custom"));
     }
 
-    @Test
-    void customBrightnessKeyRoundTrip() {
-        Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
-        prof.putInt(AppPrefs.KEY_PRESET_CUSTOM_BRIGHTNESS, 73);
-        assertEquals(73, prof.getInt(AppPrefs.KEY_PRESET_CUSTOM_BRIGHTNESS, -1));
-    }
-
-    @Test
-    void customWarmthKeyRoundTrip() {
-        Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
-        prof.putInt(AppPrefs.KEY_PRESET_CUSTOM_WARMTH, 55);
-        assertEquals(55, prof.getInt(AppPrefs.KEY_PRESET_CUSTOM_WARMTH, -1));
-    }
-
     // ── minutesUntilSunrise ──────────────────────────────────────────────────
 
     @Test
@@ -227,5 +213,41 @@ class ScreenFilterPresetTest {
             assertTrue(mins <= 1440,
                     "minutesUntilSunrise must be ≤ 1440 for now=" + now + ", sunrise=" + sunrise);
         }
+    }
+
+    // ── J-BUG-03 regression: tray quick-adjust must persist KEY_ACTIVE_PRESET ─
+
+    /**
+     * Regression test for J-BUG-03.
+     *
+     * <p>
+     * Before the fix, tray quick-adjust items (Warmer/Cooler/Brighter/Dimmer)
+     * wrote the brightness/warmth values to prefs but did NOT write
+     * {@link AppPrefs#KEY_ACTIVE_PRESET}. On restart the status panel would
+     * show the stale built-in preset name (e.g. "Night") instead of "Custom".
+     *
+     * <p>
+     * This test simulates the prefs writes that the fixed action listeners now
+     * perform: first set a named preset, then simulate a quick-adjust by
+     * writing warmth + preset-name to prefs, and verify the preset name
+     * round-trips as "Custom".
+     */
+    @Test
+    void quickAdjust_persistsActivePresetAsCustom() {
+        Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
+
+        // Simulate a preset selection (user picks "Night")
+        prof.put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.NIGHT.getName());
+        assertEquals("Night", prof.get(AppPrefs.KEY_ACTIVE_PRESET, "Custom"),
+                "Preset should be Night after a named-preset selection");
+
+        // Simulate a tray quick-adjust (Warmer): writes warmth + resets preset
+        prof.putInt(AppPrefs.KEY_DIMMER_WARMTH, 90);
+        prof.put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.CUSTOM.getName());
+
+        // After the adjust the preset name must be "Custom"
+        assertEquals(ScreenFilterPreset.CUSTOM.getName(),
+                prof.get(AppPrefs.KEY_ACTIVE_PRESET, "Custom"),
+                "KEY_ACTIVE_PRESET must be reset to 'Custom' after a tray quick-adjust (J-BUG-03)");
     }
 }

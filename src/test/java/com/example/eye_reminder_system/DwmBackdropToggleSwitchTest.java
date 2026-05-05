@@ -31,7 +31,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * <li>{@code noise.png} resource exists on the classpath</li>
  * </ul>
  */
-@Tag("screen-filter")
+@Tag("ui")
+@Tag("unit")
 class DwmBackdropToggleSwitchTest {
 
     // ── teardown ──────────────────────────────────────────────────────────────

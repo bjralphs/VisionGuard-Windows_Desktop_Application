@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ol>
  */
 @Tag("reminder")
+@Tag("unit")
 class BreakQualityStaticIsolationTest {
 
     @BeforeEach

@@ -1,6 +1,7 @@
 package com.example.eye_reminder_system;
 
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /**
  * Detects whether Windows Do Not Disturb / Focus Assist is currently active.
@@ -45,6 +46,26 @@ public final class FocusAssistDetector {
     private static final long CACHE_TTL_MS = 30_000L;
 
     /**
+     * Injectable suppliers that back each registry check.
+     *
+     * <p>
+     * Replace in unit tests to simulate Win11 DND or Win10 Focus Assist
+     * being active without spawning real {@code reg.exe} processes.
+     * Call {@link #resetCache()} after swapping suppliers so the new values
+     * take effect on the very next {@link #isActive()} call.
+     */
+    static BooleanSupplier dndSupplier = FocusAssistDetector::checkDoNotDisturb;
+    static BooleanSupplier focusAssistSupplier = FocusAssistDetector::checkFocusAssist;
+
+    /**
+     * Forces the next {@link #isActive()} call to re-query the OS instead of
+     * returning the cached value. Used in tests to reset state between scenarios.
+     */
+    static void resetCache() {
+        cacheTimestamp = 0L;
+    }
+
+    /**
      * Returns {@code true} if the OS is currently suppressing notifications.
      * Result is cached for 30 seconds to avoid spawning reg.exe on every call.
      * Safe to call from any thread; never throws.
@@ -55,7 +76,7 @@ public final class FocusAssistDetector {
         long now = System.currentTimeMillis();
         if (now - cacheTimestamp < CACHE_TTL_MS)
             return cachedActive;
-        boolean result = checkDoNotDisturb() || checkFocusAssist();
+        boolean result = dndSupplier.getAsBoolean() || focusAssistSupplier.getAsBoolean();
         cachedActive = result;
         cacheTimestamp = now;
         return result;

@@ -10,6 +10,7 @@ import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("prefs")
+@Tag("unit")
 class AppPrefsTest {
 
         private static final String TEST_PROFILE = "__TestProfile_Unit__";
@@ -232,5 +233,47 @@ class AppPrefsTest {
                 // AppPrefs enforces the tighter PRD limit in isValidProfileName().
                 assertEquals(80, java.util.prefs.Preferences.MAX_NAME_LENGTH,
                                 "Preferences.MAX_NAME_LENGTH must be 80 — backing store has more headroom than PRD allows");
+        }
+
+        // ── Exception-path behavioral contracts ─────────────────────────────────────
+
+        /**
+         * setActiveProfile() must never throw even if flush encounters backing-store
+         * errors.
+         */
+        @Test
+        void setActiveProfile_doesNotThrow() {
+                assertDoesNotThrow(() -> AppPrefs.setActiveProfile(TEST_PROFILE),
+                                "setActiveProfile() must not propagate BackingStoreException");
+        }
+
+        /** setActiveProfile() / activeProfileName() round-trip preserves the value. */
+        @Test
+        void setActiveProfile_roundTrip() {
+                String saved = AppPrefs.activeProfileName();
+                try {
+                        AppPrefs.setActiveProfile(TEST_PROFILE);
+                        assertEquals(TEST_PROFILE, AppPrefs.activeProfileName(),
+                                        "activeProfileName() must reflect value written by setActiveProfile()");
+                } finally {
+                        AppPrefs.setActiveProfile(saved);
+                }
+        }
+
+        /**
+         * listProfiles() must always return at least one element (the Default profile).
+         */
+        @Test
+        void listProfiles_neverReturnsEmpty() {
+                String[] profiles = AppPrefs.listProfiles();
+                assertTrue(profiles.length >= 1,
+                                "listProfiles() must always return at least one profile");
+        }
+
+        /** deleteProfile() on a non-existent profile must not throw. */
+        @Test
+        void deleteProfile_nonExistentProfile_isNoOp() {
+                assertDoesNotThrow(() -> AppPrefs.deleteProfile("__NotARealProfile_9999__"),
+                                "deleteProfile() on a non-existent profile must not throw");
         }
 }

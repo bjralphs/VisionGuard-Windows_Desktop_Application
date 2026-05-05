@@ -9,6 +9,8 @@ import java.net.URL;
 import java.util.Objects;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Independent stand-up / movement reminder.
@@ -18,14 +20,18 @@ import java.util.TimerTask;
  */
 public class StandUpReminder {
 
+    private static final Logger LOG = Logger.getLogger(StandUpReminder.class.getName());
+
     // ── State ─────────────────────────────────────────────────────────────────
 
     private Timer timer;
     private volatile long periodInMilliseconds = 60L * 60 * 1000; // default 60 min
     private boolean enabled = true;
 
-    private static int standUpCount = 0;
-    private static String standUpCountDate = java.time.LocalDate.now().toString();
+    // ── Daily counter (instance — each instance owns its own count so that
+    // production's singleton usage is correct and tests get isolated state)
+    private volatile int standUpCount = 0;
+    private volatile String standUpCountDate = java.time.LocalDate.now().toString();
 
     private final javafx.scene.image.Image icon = new javafx.scene.image.Image(
             Objects.requireNonNull(getClass().getResourceAsStream("/icon-16.png")));
@@ -48,12 +54,12 @@ public class StandUpReminder {
         this.enabled = enabled;
     }
 
-    public static int getCount() {
+    public int getCount() {
         return standUpCount;
     }
 
     /** Resets the daily counter when the calendar date has changed. */
-    public static void resetCountIfNewDay() {
+    public void resetCountIfNewDay() {
         String today = java.time.LocalDate.now().toString();
         if (!today.equals(standUpCountDate)) {
             standUpCount = 0;
@@ -162,7 +168,7 @@ public class StandUpReminder {
                 return;
             SoundPlayer.play(res);
         } catch (UnsupportedAudioFileException | IOException | LineUnavailableException e) {
-            System.err.println("Stand-up sound playback failed: " + e.getMessage());
+            LOG.log(Level.WARNING, "Stand-up sound playback failed", e);
         }
     }
 

@@ -36,9 +36,13 @@ import java.io.*;
 import java.net.URI;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 
 public class StatusMenuController {
+
+    private static final Logger LOG = Logger.getLogger(StatusMenuController.class.getName());
 
     @FXML
     private Hyperlink githubLink;
@@ -56,8 +60,7 @@ public class StatusMenuController {
                 Desktop.getDesktop().browse(new URI(githubLink.getEllipsisString()));
             }
         } catch (Exception e) {
-            System.err.println("Error opening the GitHub link in browser: " + e.getMessage());
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Error opening the GitHub link in browser", e);
         }
     }
 
@@ -147,6 +150,10 @@ public class StatusMenuController {
     // ── Screen dimmer controls ────────────────────────────────────────────────
     @FXML
     private ToggleSwitch dimmerEnabledCheckBox;
+    @FXML
+    private ComboBox<String> presetComboBox;
+    private boolean settingPreset = false;
+    private boolean suppressPresetListener = false;
     @FXML
     private Slider brightnessSlider;
     @FXML
@@ -387,15 +394,15 @@ public class StatusMenuController {
         HistoryWindow.getInstance().show();
     }
 
-    public static SimpleLongProperty remainingTime = new SimpleLongProperty();
+    private static final SimpleLongProperty remainingTime = new SimpleLongProperty();
     /**
      * Tracks screen-lock state for the header countdown label. Updated every second
      * by the reminder task.
      */
-    static final javafx.beans.property.SimpleBooleanProperty screenLocked = new javafx.beans.property.SimpleBooleanProperty(
+    private static final javafx.beans.property.SimpleBooleanProperty screenLocked = new javafx.beans.property.SimpleBooleanProperty(
             false);
     /** Tracks outside-work-hours state for the header countdown label. */
-    static final javafx.beans.property.SimpleBooleanProperty outsideWorkHours = new javafx.beans.property.SimpleBooleanProperty(
+    private static final javafx.beans.property.SimpleBooleanProperty outsideWorkHours = new javafx.beans.property.SimpleBooleanProperty(
             false);
 
     public static void setRemainingTime() {
@@ -430,107 +437,103 @@ public class StatusMenuController {
                 new SpinnerValueFactory.IntegerSpinnerValueFactory(5, 120, 20));
         intervalSpinner.setEditable(true);
 
-        // Load active profile settings
-        Preferences activeProf = AppPrefs.profile(AppPrefs.activeProfileName());
-        boolean silent = activeProf.getBoolean(AppPrefs.KEY_SILENT, false);
-        int interval = clamp(activeProf.getInt(AppPrefs.KEY_INTERVAL, 20), 5, 120);
+        // Load active profile settings via the shared adapter (same read path as
+        // applyProfileToUI).
+        // All profile-scoped prefs reads go through
+        // StatusMenuPrefsAdapter.loadProfile() so
+        // that default-value changes in the adapter propagate consistently at both
+        // startup
+        // and profile-switch time (fixes J-BUG-02 dual-path gap).
+        String activeName = AppPrefs.activeProfileName();
+        StatusMenuPrefsAdapter.ProfileSnapshot snap = StatusMenuPrefsAdapter.loadProfile(activeName);
         // Read actual OS state so the checkbox never drifts from reality
         boolean startup = PlatformServicesFactory.get().isStartupOnLogin();
         AppPrefs.root().putBoolean(AppPrefs.KEY_STARTUP, startup); // keep pref in sync
 
-        silentNotificationsCheckBox.setSelected(silent);
-        isChecked = silent;
-        intervalSpinner.getValueFactory().setValue(interval);
+        silentNotificationsCheckBox.setSelected(snap.silent());
+        isChecked = snap.silent();
+        intervalSpinner.getValueFactory().setValue(snap.interval());
         startupCheckBox.setSelected(startup);
         autoUpdateCheckBox.setSelected(AppPrefs.root().getBoolean(AppPrefs.KEY_AUTO_UPDATE_ENABLED, true));
 
         // ── Bedtime controls ──────────────────────────────────────────────────
-        boolean bedtimeEnabled = activeProf.getBoolean(AppPrefs.KEY_BEDTIME_ENABLED, false);
-        String bedtimeTime = activeProf.get(AppPrefs.KEY_BEDTIME_TIME, "22:30");
-        bedtimeEnabledCheckBox.setSelected(bedtimeEnabled);
-        bedtimeField.setDisable(!bedtimeEnabled);
-        bedtimeField.setText(bedtimeTime);
-        BedtimeChecker.setEnabled(bedtimeEnabled);
-        BedtimeChecker.setBedtimeString(bedtimeTime);
+        bedtimeEnabledCheckBox.setSelected(snap.bedtimeEnabled());
+        bedtimeField.setDisable(!snap.bedtimeEnabled());
+        bedtimeField.setText(snap.bedtimeTime());
+        BedtimeChecker.setEnabled(snap.bedtimeEnabled());
+        BedtimeChecker.setBedtimeString(snap.bedtimeTime());
 
         // ── Work hours gate ─────────────────────────────────────────────────
-        boolean whEnabled = activeProf.getBoolean(AppPrefs.KEY_WORK_HOURS_ENABLED, false);
-        workHoursEnabledCheckBox.setSelected(whEnabled);
-        workHoursStartField.setText(activeProf.get(AppPrefs.KEY_WORK_HOURS_START, "09:00"));
-        workHoursEndField.setText(activeProf.get(AppPrefs.KEY_WORK_HOURS_END, "18:00"));
-        workHoursStartField.setDisable(!whEnabled);
-        workHoursEndField.setDisable(!whEnabled);
+        workHoursEnabledCheckBox.setSelected(snap.workHoursEnabled());
+        workHoursStartField.setText(snap.workHoursStart());
+        workHoursEndField.setText(snap.workHoursEnd());
+        workHoursStartField.setDisable(!snap.workHoursEnabled());
+        workHoursEndField.setDisable(!snap.workHoursEnabled());
         applyWorkHoursToReminder();
 
         // Populate profile ComboBox
         refreshProfileList();
-        profileComboBox.setValue(AppPrefs.activeProfileName());
+        profileComboBox.setValue(activeName);
 
         // Restore saved sound path
-        soundPathField.setText(
-                AppPrefs.profile(AppPrefs.activeProfileName())
-                        .get(AppPrefs.KEY_SOUND_PATH, ""));
+        soundPathField.setText(snap.soundPath());
 
         // ── Stand-up controls ─────────────────────────────────────────────────
         standUpIntervalSpinner.setValueFactory(
                 new SpinnerValueFactory.IntegerSpinnerValueFactory(15, 120, 60));
         standUpIntervalSpinner.setEditable(true);
-        boolean standUpEnabled = activeProf.getBoolean(AppPrefs.KEY_STANDUP_ENABLED, true);
-        int standUpInterval = clamp(activeProf.getInt(AppPrefs.KEY_STANDUP_INTERVAL, 60), 15, 120);
-        standUpEnabledCheckBox.setSelected(standUpEnabled);
-        standUpIntervalSpinner.getValueFactory().setValue(standUpInterval);
-        standUpSoundPathField.setText(activeProf.get(AppPrefs.KEY_STANDUP_SOUND, ""));
-        standUpIntervalSpinner.setDisable(!standUpEnabled);
-        standUpSoundPathField.setDisable(!standUpEnabled);
+        standUpEnabledCheckBox.setSelected(snap.standUpEnabled());
+        standUpIntervalSpinner.getValueFactory().setValue(snap.standUpInterval());
+        standUpSoundPathField.setText(snap.standUpSound());
+        standUpIntervalSpinner.setDisable(!snap.standUpEnabled());
+        standUpSoundPathField.setDisable(!snap.standUpEnabled());
 
         // ── Screen dimmer controls ────────────────────────────────────────────
-        boolean dimEnabled = activeProf.getBoolean(AppPrefs.KEY_DIMMER_ENABLED, false);
-        int dimBrightness = activeProf.getInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, 100);
-        int dimWarmth = activeProf.getInt(AppPrefs.KEY_DIMMER_WARMTH, 30);
-        int dimSteps = activeProf.getInt(AppPrefs.KEY_DIMMER_TRANSITION_STEPS, 30);
-        dimmerEnabledCheckBox.setSelected(dimEnabled);
-        brightnessSlider.setValue(dimBrightness);
-        warmthSlider.setValue(dimWarmth);
-        dimmerSunriseField.setText(activeProf.get(AppPrefs.KEY_DIMMER_SUNRISE, "06:00"));
-        dimmerSunsetField.setText(activeProf.get(AppPrefs.KEY_DIMMER_SUNSET, "20:00"));
-        dimmerNightStartField.setText(activeProf.get(AppPrefs.KEY_DIMMER_NIGHT_START, "22:00"));
+        dimmerEnabledCheckBox.setSelected(snap.dimmerEnabled());
+        brightnessSlider.setValue(snap.dimmerBrightness());
+        warmthSlider.setValue(snap.dimmerWarmth());
+        dimmerSunriseField.setText(snap.dimmerSunrise());
+        dimmerSunsetField.setText(snap.dimmerSunset());
+        dimmerNightStartField.setText(snap.dimmerNightStart());
         transitionSpeedComboBox.setItems(FXCollections.observableArrayList(
                 "Instant", "Fast (5 s)", "Natural (30 s)", "Slow (60 s)"));
-        transitionSpeedComboBox.setValue(stepsToLabel(dimSteps));
-        setDimmerControlsDisabled(!dimEnabled);
-        boolean hotkeysEnabled = activeProf.getBoolean(AppPrefs.KEY_DIMMER_HOTKEYS_ENABLED, true);
-        boolean softCursor = activeProf.getBoolean(AppPrefs.KEY_DIMMER_SOFTWARE_CURSOR, false);
-        dimmerHotkeysCheckBox.setSelected(hotkeysEnabled);
-        dimmerSoftwareCursorCheckBox.setSelected(softCursor);
-        boolean disableFullscreen = activeProf.getBoolean(AppPrefs.KEY_DIMMER_DISABLE_FULLSCREEN, false);
-        dimmerDisableFullscreenCheckBox.setSelected(disableFullscreen);
+        transitionSpeedComboBox.setValue(stepsToLabel(snap.dimmerTransitionSteps()));
+        presetComboBox.setItems(FXCollections.observableArrayList(
+                java.util.Arrays.stream(ScreenFilterPreset.ALL)
+                        .map(ScreenFilterPreset::getName)
+                        .collect(java.util.stream.Collectors.toList())));
+        suppressPresetListener = true;
+        presetComboBox.setValue(snap.activePreset());
+        suppressPresetListener = false;
+        setDimmerControlsDisabled(!snap.dimmerEnabled());
+        dimmerHotkeysCheckBox.setSelected(snap.dimmerHotkeysEnabled());
+        dimmerSoftwareCursorCheckBox.setSelected(snap.dimmerSoftwareCursor());
+        dimmerDisableFullscreenCheckBox.setSelected(snap.dimmerDisableFullscreen());
         ScreenDimmer initDimmer = EyeReminderApp.getScreenDimmer();
         if (initDimmer != null) {
-            initDimmer.setTransitionSteps(dimSteps);
-            initDimmer.setSoftwareCursor(softCursor);
-            initDimmer.setDisableForFullscreen(disableFullscreen);
+            initDimmer.setTransitionSteps(snap.dimmerTransitionSteps());
+            initDimmer.setSoftwareCursor(snap.dimmerSoftwareCursor());
+            initDimmer.setDisableForFullscreen(snap.dimmerDisableFullscreen());
             initDimmer.setExemptionList(appExemptionList);
         }
         refreshExemptionList();
         // Apply hotkey enabled flag to the live service
         GlobalHotkeyService hk = EyeReminderApp.getHotkeyService();
         if (hk != null) {
-            if (hotkeysEnabled && !hk.isEnabled())
+            if (snap.dimmerHotkeysEnabled() && !hk.isEnabled())
                 hk.start();
-            else if (!hotkeysEnabled && hk.isEnabled())
+            else if (!snap.dimmerHotkeysEnabled() && hk.isEnabled())
                 hk.stop();
         }
 
         // ── Focus session controls ────────────────────────────────────────────
-        int focusWork = activeProf.getInt(AppPrefs.KEY_FOCUS_WORK_MINUTES, 25);
-        int focusBreak = activeProf.getInt(AppPrefs.KEY_FOCUS_BREAK_MINUTES, 5);
         focusWorkSpinner.setValueFactory(
-                new SpinnerValueFactory.IntegerSpinnerValueFactory(5, 90, focusWork));
+                new SpinnerValueFactory.IntegerSpinnerValueFactory(5, 90, snap.focusWorkMinutes()));
         focusBreakSpinner.setValueFactory(
-                new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 30, focusBreak));
+                new SpinnerValueFactory.IntegerSpinnerValueFactory(1, 30, snap.focusBreakMinutes()));
         focusWorkSpinner.setEditable(true);
         focusBreakSpinner.setEditable(true);
-        FocusSession.resetCountIfNewDay();
+        EyeReminderApp.getFocusSession().resetCountIfNewDay();
         EyeReminderApp.getFocusSession().setTickCallback(this::updateFocusDisplay);
         updateFocusDisplay();
         // Listeners — save to active profile on every change
@@ -616,6 +619,11 @@ public class StatusMenuController {
                 d.setBrightness(newVal.intValue());
                 d.applyNow();
             }
+            if (!settingPreset) {
+                suppressPresetListener = true;
+                presetComboBox.setValue(ScreenFilterPreset.CUSTOM.getName());
+                suppressPresetListener = false;
+            }
             saveDimmerPrefs();
         });
         warmthSlider.valueProperty().addListener((_, _, newVal) -> {
@@ -623,6 +631,11 @@ public class StatusMenuController {
             if (d != null) {
                 d.setWarmth(newVal.intValue());
                 d.applyNow();
+            }
+            if (!settingPreset) {
+                suppressPresetListener = true;
+                presetComboBox.setValue(ScreenFilterPreset.CUSTOM.getName());
+                suppressPresetListener = false;
             }
             saveDimmerPrefs();
         });
@@ -643,6 +656,28 @@ public class StatusMenuController {
             ScreenDimmer d = EyeReminderApp.getScreenDimmer();
             if (d != null)
                 d.setTransitionSteps(steps);
+            saveDimmerPrefs();
+        });
+        presetComboBox.setOnAction(_ -> {
+            if (suppressPresetListener)
+                return;
+            String selected = presetComboBox.getValue();
+            if (selected == null)
+                return;
+            ScreenFilterPreset preset = ScreenFilterPreset.byName(selected);
+            if (!preset.isCustom()) {
+                settingPreset = true;
+                brightnessSlider.setValue(preset.getBrightness());
+                warmthSlider.setValue(preset.getWarmth());
+                ScreenDimmer d = EyeReminderApp.getScreenDimmer();
+                if (d != null) {
+                    d.setBrightness(preset.getBrightness());
+                    d.setWarmth(preset.getWarmth());
+                    d.applyNow();
+                }
+                settingPreset = false;
+            }
+            EyeReminderApp.syncPreset(selected);
             saveDimmerPrefs();
         });
         dimmerHotkeysCheckBox.selectedProperty().addListener((_, _, newVal) -> {
@@ -702,9 +737,10 @@ public class StatusMenuController {
         // 1-second timeline: keeps "Next Break" countdown and all widget metrics live
         if (todaySummaryWidget != null) {
             widgetTimeline = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
-                FocusSession.resetCountIfNewDay();
-                ActivityTracker.snapshotHour(EyeReminderApp.getReminder().getCount(), StandUpReminder.getCount(),
-                        FocusSession.getBlocksCompleted());
+                EyeReminderApp.getFocusSession().resetCountIfNewDay();
+                ActivityTracker.snapshotHour(EyeReminderApp.getReminder().getCount(),
+                        EyeReminderApp.getStandUpReminder().getCount(),
+                        EyeReminderApp.getFocusSession().getBlocksCompleted());
                 todaySummaryWidget.refresh(buildSummaryData());
             }));
             widgetTimeline.setCycleCount(Timeline.INDEFINITE);
@@ -731,6 +767,39 @@ public class StatusMenuController {
         return isChecked;
     }
 
+    /**
+     * Called from {@link EyeReminderApp#syncPreset(String)} via
+     * {@code Platform.runLater} when a preset is selected from the tray menu.
+     * Updates the panel ComboBox without triggering the action listener.
+     */
+    public static void setActivePreset(String name) {
+        StatusMenuController ctrl = instance;
+        if (ctrl != null) {
+            ctrl.suppressPresetListener = true;
+            ctrl.presetComboBox.setValue(name);
+            ctrl.suppressPresetListener = false;
+        }
+    }
+
+    /**
+     * Refreshes the exemption {@link ListView} from the prefs backing store.
+     * Safe to call from any thread; must be invoked on the JavaFX Application
+     * Thread
+     * (use {@code Platform.runLater} when calling from AWT/background threads).
+     *
+     * <p>
+     * Needed because the tray and status panel each hold a separate
+     * {@link AppExemptionList} instance over the same prefs node. When the tray
+     * mutates the backing store, this method forces the panel's view to reflect
+     * the updated list without requiring a full controller reload.
+     */
+    public static void refreshExemptionListFromPrefs() {
+        StatusMenuController ctrl = instance;
+        if (ctrl != null) {
+            ctrl.refreshExemptionList();
+        }
+    }
+
     public void refreshStatus() {
         updateStatusText();
     }
@@ -746,8 +815,8 @@ public class StatusMenuController {
     private void refreshCount() {
         EyeReminderApp.getReminder().resetCountIfNewDay();
         reminderCountText.setText(String.valueOf(EyeReminderApp.getReminder().getCount()));
-        StandUpReminder.resetCountIfNewDay();
-        standUpCountText.setText(String.valueOf(StandUpReminder.getCount()));
+        EyeReminderApp.getStandUpReminder().resetCountIfNewDay();
+        standUpCountText.setText(String.valueOf(EyeReminderApp.getStandUpReminder().getCount()));
         updateFocusDisplay();
         // Immediately refresh the widget when a reminder fires (instant metric jump).
         // The widgetTimeline also refreshes every second, so this is a harmless
@@ -759,19 +828,17 @@ public class StatusMenuController {
     private TodaySummaryData buildSummaryData() {
         int breakInterval = intervalSpinner.getValue() != null ? intervalSpinner.getValue() : 20;
         int suInterval = standUpIntervalSpinner.getValue() != null ? standUpIntervalSpinner.getValue() : 60;
-        int breaksGoal = Math.max(1, (8 * 60) / breakInterval);
-        int suGoal = standUpEnabledCheckBox.isSelected()
-                ? Math.max(1, (8 * 60) / suInterval)
-                : 0;
+        int breaksGoal = StatusMenuPresenter.computeBreaksGoal(breakInterval);
+        int suGoal = StatusMenuPresenter.computeStandUpGoal(
+                standUpEnabledCheckBox.isSelected(), suInterval);
         FocusSession fs = EyeReminderApp.getFocusSession();
-        int partialMin = (fs.getState() == FocusSession.State.WORK)
-                ? Math.max(0, fs.getWorkMinutes() - fs.getRemainingSeconds() / 60)
-                : 0;
-        int focusMin = FocusSession.getBlocksCompleted() * fs.getWorkMinutes() + partialMin;
+        int focusMin = StatusMenuPresenter.computeFocusMinutes(
+                fs.getBlocksCompleted(), fs.getWorkMinutes(),
+                fs.getRemainingSeconds(), fs.getState());
         long nextMs = EyeReminderApp.getReminder().getRemainder();
         return new TodaySummaryData(
                 EyeReminderApp.getReminder().getCount(), breaksGoal,
-                StandUpReminder.getCount(), suGoal,
+                EyeReminderApp.getStandUpReminder().getCount(), suGoal,
                 focusMin, nextMs,
                 ActivityTracker.getSnapshot());
     }
@@ -828,42 +895,35 @@ public class StatusMenuController {
         }
     }
 
+    /**
+     * Formats a millisecond duration into a human-readable countdown string.
+     * Delegates to {@link StatusMenuPresenter#formatTime}.
+     */
     public static String formatTime(long millis) {
-        long totalSeconds = millis / 1000;
-        long hours = totalSeconds / 3600;
-        long minutes = (totalSeconds % 3600) / 60;
-        long seconds = totalSeconds % 60;
-
-        var sb = new StringBuilder();
-        if (hours > 0)
-            sb.append(hours).append(hours == 1 ? " hour " : " hours ");
-        if (hours > 0 || minutes > 0)
-            sb.append(minutes).append(minutes == 1 ? " minute " : " minutes ");
-        sb.append(seconds).append(seconds == 1 ? " second" : " seconds");
-
-        return sb.toString().trim();
+        return StatusMenuPresenter.formatTime(millis);
     }
 
     // ── Config persistence (java.util.prefs) ──────────────────────────────────
 
     /** Saves current UI settings into the active profile node. */
     private void saveActiveProfile() {
-        Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
-        prof.putBoolean(AppPrefs.KEY_SILENT, silentNotificationsCheckBox.isSelected());
-        prof.putInt(AppPrefs.KEY_INTERVAL, intervalSpinner.getValue());
-        prof.putInt(AppPrefs.KEY_COUNT, EyeReminderApp.getReminder().getCount());
-        prof.put(AppPrefs.KEY_COUNT_DATE, java.time.LocalDate.now().toString());
-        prof.putBoolean(AppPrefs.KEY_STANDUP_ENABLED, standUpEnabledCheckBox.isSelected());
-        prof.putInt(AppPrefs.KEY_STANDUP_INTERVAL, standUpIntervalSpinner.getValue());
-        prof.putInt(AppPrefs.KEY_STANDUP_COUNT, StandUpReminder.getCount());
-        prof.put(AppPrefs.KEY_STANDUP_COUNT_DATE, java.time.LocalDate.now().toString());
-        prof.putBoolean(AppPrefs.KEY_WORK_HOURS_ENABLED, workHoursEnabledCheckBox.isSelected());
-        String whStart = workHoursStartField.getText().trim();
-        String whEnd = workHoursEndField.getText().trim();
-        if (!whStart.isEmpty())
-            prof.put(AppPrefs.KEY_WORK_HOURS_START, whStart);
-        if (!whEnd.isEmpty())
-            prof.put(AppPrefs.KEY_WORK_HOURS_END, whEnd);
+        String profileName = AppPrefs.activeProfileName();
+        StatusMenuPrefsAdapter.saveEyeBreak(profileName,
+                silentNotificationsCheckBox.isSelected(),
+                intervalSpinner.getValue(),
+                EyeReminderApp.getReminder().getCount(),
+                java.time.LocalDate.now().toString(),
+                soundPathField.getText().trim());
+        StatusMenuPrefsAdapter.saveStandUp(profileName,
+                standUpEnabledCheckBox.isSelected(),
+                standUpIntervalSpinner.getValue(),
+                EyeReminderApp.getStandUpReminder().getCount(),
+                java.time.LocalDate.now().toString(),
+                standUpSoundPathField.getText().trim());
+        StatusMenuPrefsAdapter.saveWorkHours(profileName,
+                workHoursEnabledCheckBox.isSelected(),
+                workHoursStartField.getText().trim(),
+                workHoursEndField.getText().trim());
         saveDimmerPrefs();
         saveBedtimePrefs();
         saveFocusPrefs();
@@ -883,7 +943,7 @@ public class StatusMenuController {
     private void updateFocusDisplay() {
         FocusSession fs = EyeReminderApp.getFocusSession();
         focusStateText.setText(FocusSession.formatRemaining(fs.getState(), fs.getRemainingSeconds()));
-        focusBlocksText.setText(String.valueOf(FocusSession.getBlocksCompleted()));
+        focusBlocksText.setText(String.valueOf(EyeReminderApp.getFocusSession().getBlocksCompleted()));
         focusToggleButton.setText(fs.isActive() ? "Stop Focus Session" : "Start Focus Session");
 
         if (fs.isActive()) {
@@ -910,34 +970,35 @@ public class StatusMenuController {
     }
 
     private void saveFocusPrefs() {
-        Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
-        prof.putInt(AppPrefs.KEY_FOCUS_WORK_MINUTES, focusWorkSpinner.getValue());
-        prof.putInt(AppPrefs.KEY_FOCUS_BREAK_MINUTES, focusBreakSpinner.getValue());
-        prof.putInt(AppPrefs.KEY_FOCUS_BLOCKS_COUNT, FocusSession.getBlocksCompleted());
-        prof.put(AppPrefs.KEY_FOCUS_BLOCKS_DATE, java.time.LocalDate.now().toString());
+        StatusMenuPrefsAdapter.saveFocus(
+                AppPrefs.activeProfileName(),
+                focusWorkSpinner.getValue(),
+                focusBreakSpinner.getValue(),
+                EyeReminderApp.getFocusSession().getBlocksCompleted(),
+                java.time.LocalDate.now().toString());
     }
 
     private void saveDimmerPrefs() {
-        Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
-        prof.putBoolean(AppPrefs.KEY_DIMMER_ENABLED, dimmerEnabledCheckBox.isSelected());
-        prof.putInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, (int) brightnessSlider.getValue());
-        prof.putInt(AppPrefs.KEY_DIMMER_WARMTH, (int) warmthSlider.getValue());
-        prof.put(AppPrefs.KEY_DIMMER_SUNRISE, dimmerSunriseField.getText().trim());
-        prof.put(AppPrefs.KEY_DIMMER_SUNSET, dimmerSunsetField.getText().trim());
-        prof.put(AppPrefs.KEY_DIMMER_NIGHT_START, dimmerNightStartField.getText().trim());
-        prof.putInt(AppPrefs.KEY_DIMMER_TRANSITION_STEPS,
-                labelToSteps(transitionSpeedComboBox.getValue()));
-        prof.putBoolean(AppPrefs.KEY_DIMMER_HOTKEYS_ENABLED, dimmerHotkeysCheckBox.isSelected());
-        prof.putBoolean(AppPrefs.KEY_DIMMER_SOFTWARE_CURSOR, dimmerSoftwareCursorCheckBox.isSelected());
-        prof.putBoolean(AppPrefs.KEY_DIMMER_DISABLE_FULLSCREEN, dimmerDisableFullscreenCheckBox.isSelected());
+        StatusMenuPrefsAdapter.saveDimmer(
+                AppPrefs.activeProfileName(),
+                dimmerEnabledCheckBox.isSelected(),
+                (int) brightnessSlider.getValue(),
+                (int) warmthSlider.getValue(),
+                dimmerSunriseField.getText().trim(),
+                dimmerSunsetField.getText().trim(),
+                dimmerNightStartField.getText().trim(),
+                labelToSteps(transitionSpeedComboBox.getValue()),
+                dimmerHotkeysCheckBox.isSelected(),
+                dimmerSoftwareCursorCheckBox.isSelected(),
+                dimmerDisableFullscreenCheckBox.isSelected(),
+                presetComboBox.getValue() != null ? presetComboBox.getValue() : ScreenFilterPreset.CUSTOM.getName());
     }
 
     private void saveBedtimePrefs() {
-        Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
-        prof.putBoolean(AppPrefs.KEY_BEDTIME_ENABLED, bedtimeEnabledCheckBox.isSelected());
-        String bt = bedtimeField.getText().trim();
-        if (!bt.isEmpty())
-            prof.put(AppPrefs.KEY_BEDTIME_TIME, bt);
+        StatusMenuPrefsAdapter.saveBedtime(
+                AppPrefs.activeProfileName(),
+                bedtimeEnabledCheckBox.isSelected(),
+                bedtimeField.getText().trim());
     }
 
     private void applyDimmerSchedule() {
@@ -952,27 +1013,18 @@ public class StatusMenuController {
         saveDimmerPrefs();
     }
 
+    /** Delegates to {@link StatusMenuPresenter#labelToSteps}. */
     private static int labelToSteps(String label) {
-        if (label == null)
-            return 30;
-        return switch (label) {
-            case "Instant" -> 0;
-            case "Fast (5 s)" -> 5;
-            case "Slow (60 s)" -> 60;
-            default -> 30; // "Natural (30 s)" or any unrecognised value
-        };
+        return StatusMenuPresenter.labelToSteps(label);
     }
 
+    /** Delegates to {@link StatusMenuPresenter#stepsToLabel}. */
     private static String stepsToLabel(int steps) {
-        return switch (steps) {
-            case 0 -> "Instant";
-            case 5 -> "Fast (5 s)";
-            case 60 -> "Slow (60 s)";
-            default -> "Natural (30 s)";
-        };
+        return StatusMenuPresenter.stepsToLabel(steps);
     }
 
     private void setDimmerControlsDisabled(boolean disabled) {
+        presetComboBox.setDisable(disabled);
         brightnessSlider.setDisable(disabled);
         warmthSlider.setDisable(disabled);
         dimmerSunriseField.setDisable(disabled);
@@ -1021,7 +1073,7 @@ public class StatusMenuController {
     }
 
     /** Reads interval from the active profile; called before FXML is shown. */
-    static int loadSavedInterval() {
+    public static int loadSavedInterval() {
         return clamp(AppPrefs.profile(AppPrefs.activeProfileName())
                 .getInt(AppPrefs.KEY_INTERVAL, 20), 5, 120);
     }
@@ -1032,8 +1084,9 @@ public class StatusMenuController {
                 .getBoolean(AppPrefs.KEY_SILENT, false);
     }
 
+    /** Delegates to {@link StatusMenuPresenter#clamp}. */
     private static int clamp(int v, int min, int max) {
-        return Math.max(min, Math.min(max, v));
+        return StatusMenuPresenter.clamp(v, min, max);
     }
 
     // ── Profile management ─────────────────────────────────────────────────────
@@ -1057,106 +1110,95 @@ public class StatusMenuController {
     }
 
     private void applyProfileToUI(String name) {
-        Preferences prof = AppPrefs.profile(name);
-        boolean silent = prof.getBoolean(AppPrefs.KEY_SILENT, false);
-        int interval = clamp(prof.getInt(AppPrefs.KEY_INTERVAL, 20), 5, 120);
-        boolean suEnabled = prof.getBoolean(AppPrefs.KEY_STANDUP_ENABLED, true);
-        int suInterval = clamp(prof.getInt(AppPrefs.KEY_STANDUP_INTERVAL, 60), 15, 120);
-        silentNotificationsCheckBox.setSelected(silent);
-        isChecked = silent;
-        intervalSpinner.getValueFactory().setValue(interval);
-        EyeReminderApp.getReminder().setIntervalMinutes(interval);
+        if (EyeReminderApp.getReminder() == null)
+            return; // guard: app not yet fully started
+        StatusMenuPrefsAdapter.ProfileSnapshot snap = StatusMenuPrefsAdapter.loadProfile(name);
+        silentNotificationsCheckBox.setSelected(snap.silent());
+        isChecked = snap.silent();
+        intervalSpinner.getValueFactory().setValue(snap.interval());
+        EyeReminderApp.getReminder().setIntervalMinutes(snap.interval());
         EyeReminderApp.getReminder().startReminder();
-        standUpEnabledCheckBox.setSelected(suEnabled);
-        standUpIntervalSpinner.getValueFactory().setValue(suInterval);
-        standUpIntervalSpinner.setDisable(!suEnabled);
-        standUpSoundPathField.setText(prof.get(AppPrefs.KEY_STANDUP_SOUND, ""));
-        standUpSoundPathField.setDisable(!suEnabled);
-        EyeReminderApp.getStandUpReminder().setEnabled(suEnabled);
-        EyeReminderApp.getStandUpReminder().setIntervalMinutes(suInterval);
-        if (suEnabled)
+        standUpEnabledCheckBox.setSelected(snap.standUpEnabled());
+        standUpIntervalSpinner.getValueFactory().setValue(snap.standUpInterval());
+        standUpIntervalSpinner.setDisable(!snap.standUpEnabled());
+        standUpSoundPathField.setText(snap.standUpSound());
+        standUpSoundPathField.setDisable(!snap.standUpEnabled());
+        EyeReminderApp.getStandUpReminder().setEnabled(snap.standUpEnabled());
+        EyeReminderApp.getStandUpReminder().setIntervalMinutes(snap.standUpInterval());
+        if (snap.standUpEnabled())
             EyeReminderApp.getStandUpReminder().start();
         else
             EyeReminderApp.getStandUpReminder().stop();
 
         // Restore dimmer settings for this profile
-        boolean dimEnabled = prof.getBoolean(AppPrefs.KEY_DIMMER_ENABLED, false);
-        int dimBrightness = prof.getInt(AppPrefs.KEY_DIMMER_BRIGHTNESS, 100);
-        int dimWarmth = prof.getInt(AppPrefs.KEY_DIMMER_WARMTH, 30);
-        int dimSteps = prof.getInt(AppPrefs.KEY_DIMMER_TRANSITION_STEPS, 30);
-        dimmerEnabledCheckBox.setSelected(dimEnabled);
-        brightnessSlider.setValue(dimBrightness);
-        warmthSlider.setValue(dimWarmth);
-        dimmerSunriseField.setText(prof.get(AppPrefs.KEY_DIMMER_SUNRISE, "06:00"));
-        dimmerSunsetField.setText(prof.get(AppPrefs.KEY_DIMMER_SUNSET, "20:00"));
-        dimmerNightStartField.setText(prof.get(AppPrefs.KEY_DIMMER_NIGHT_START, "22:00"));
-        transitionSpeedComboBox.setValue(stepsToLabel(dimSteps));
-        setDimmerControlsDisabled(!dimEnabled);
-        boolean hotkeys = prof.getBoolean(AppPrefs.KEY_DIMMER_HOTKEYS_ENABLED, true);
-        boolean disableFs = prof.getBoolean(AppPrefs.KEY_DIMMER_DISABLE_FULLSCREEN, false);
-        dimmerHotkeysCheckBox.setSelected(hotkeys);
-        dimmerDisableFullscreenCheckBox.setSelected(disableFs);
+        dimmerEnabledCheckBox.setSelected(snap.dimmerEnabled());
+        brightnessSlider.setValue(snap.dimmerBrightness());
+        warmthSlider.setValue(snap.dimmerWarmth());
+        dimmerSunriseField.setText(snap.dimmerSunrise());
+        dimmerSunsetField.setText(snap.dimmerSunset());
+        dimmerNightStartField.setText(snap.dimmerNightStart());
+        transitionSpeedComboBox.setValue(stepsToLabel(snap.dimmerTransitionSteps()));
+        suppressPresetListener = true;
+        presetComboBox.setValue(snap.activePreset());
+        suppressPresetListener = false;
+        setDimmerControlsDisabled(!snap.dimmerEnabled());
+        dimmerHotkeysCheckBox.setSelected(snap.dimmerHotkeysEnabled());
+        dimmerDisableFullscreenCheckBox.setSelected(snap.dimmerDisableFullscreen());
         ScreenDimmer dim = EyeReminderApp.getScreenDimmer();
         if (dim != null) {
-            dim.setEnabled(dimEnabled);
-            dim.setBrightness(dimBrightness);
-            dim.setWarmth(dimWarmth);
-            dim.setTransitionSteps(dimSteps);
+            dim.setEnabled(snap.dimmerEnabled());
+            dim.setBrightness(snap.dimmerBrightness());
+            dim.setWarmth(snap.dimmerWarmth());
+            dim.setTransitionSteps(snap.dimmerTransitionSteps());
             dim.setTimes(
                     ScreenDimmer.parseTime(dimmerSunriseField.getText(), java.time.LocalTime.of(6, 0)),
                     ScreenDimmer.parseTime(dimmerSunsetField.getText(), java.time.LocalTime.of(20, 0)),
                     ScreenDimmer.parseTime(dimmerNightStartField.getText(), java.time.LocalTime.of(22, 0)));
-            dim.setDisableForFullscreen(disableFs);
-            if (dimEnabled)
+            dim.setDisableForFullscreen(snap.dimmerDisableFullscreen());
+            if (snap.dimmerEnabled())
                 dim.start();
             else
                 dim.stop();
         }
         GlobalHotkeyService hk = EyeReminderApp.getHotkeyService();
         if (hk != null) {
-            if (hotkeys && !hk.isEnabled())
+            if (snap.dimmerHotkeysEnabled() && !hk.isEnabled())
                 hk.start();
-            else if (!hotkeys && hk.isEnabled())
+            else if (!snap.dimmerHotkeysEnabled() && hk.isEnabled())
                 hk.stop();
         }
 
         // Restore bedtime settings for this profile
-        boolean btEnabled = prof.getBoolean(AppPrefs.KEY_BEDTIME_ENABLED, false);
-        String btTime = prof.get(AppPrefs.KEY_BEDTIME_TIME, "22:30");
-        bedtimeEnabledCheckBox.setSelected(btEnabled);
-        bedtimeField.setDisable(!btEnabled);
-        bedtimeField.setText(btTime);
-        BedtimeChecker.setEnabled(btEnabled);
-        BedtimeChecker.setBedtimeString(btTime);
+        bedtimeEnabledCheckBox.setSelected(snap.bedtimeEnabled());
+        bedtimeField.setDisable(!snap.bedtimeEnabled());
+        bedtimeField.setText(snap.bedtimeTime());
+        BedtimeChecker.setEnabled(snap.bedtimeEnabled());
+        BedtimeChecker.setBedtimeString(snap.bedtimeTime());
 
         // Restore software cursor for this profile
-        boolean sc = prof.getBoolean(AppPrefs.KEY_DIMMER_SOFTWARE_CURSOR, false);
-        dimmerSoftwareCursorCheckBox.setSelected(sc);
+        dimmerSoftwareCursorCheckBox.setSelected(snap.dimmerSoftwareCursor());
         ScreenDimmer sdDim = EyeReminderApp.getScreenDimmer();
         if (sdDim != null)
-            sdDim.setSoftwareCursor(sc);
+            sdDim.setSoftwareCursor(snap.dimmerSoftwareCursor());
 
         // Restore focus settings for this profile
-        int fWork = prof.getInt(AppPrefs.KEY_FOCUS_WORK_MINUTES, 25);
-        int fBreak = prof.getInt(AppPrefs.KEY_FOCUS_BREAK_MINUTES, 5);
-        focusWorkSpinner.getValueFactory().setValue(fWork);
-        focusBreakSpinner.getValueFactory().setValue(fBreak);
-        FocusSession.setBlocksCompleted(
-                prof.getInt(AppPrefs.KEY_FOCUS_BLOCKS_COUNT, 0),
-                prof.get(AppPrefs.KEY_FOCUS_BLOCKS_DATE, ""));
-        FocusSession.resetCountIfNewDay();
-        EyeReminderApp.getFocusSession().setWorkMinutes(fWork);
-        EyeReminderApp.getFocusSession().setBreakMinutes(fBreak);
+        focusWorkSpinner.getValueFactory().setValue(snap.focusWorkMinutes());
+        focusBreakSpinner.getValueFactory().setValue(snap.focusBreakMinutes());
+        EyeReminderApp.getFocusSession().setBlocksCompleted(
+                snap.focusBlocksCount(),
+                snap.focusBlocksDate());
+        EyeReminderApp.getFocusSession().resetCountIfNewDay();
+        EyeReminderApp.getFocusSession().setWorkMinutes(snap.focusWorkMinutes());
+        EyeReminderApp.getFocusSession().setBreakMinutes(snap.focusBreakMinutes());
         updateFocusDisplay();
         refreshExemptionList();
 
         // Restore work hours gate for this profile
-        boolean wh = prof.getBoolean(AppPrefs.KEY_WORK_HOURS_ENABLED, false);
-        workHoursEnabledCheckBox.setSelected(wh);
-        workHoursStartField.setText(prof.get(AppPrefs.KEY_WORK_HOURS_START, "09:00"));
-        workHoursEndField.setText(prof.get(AppPrefs.KEY_WORK_HOURS_END, "18:00"));
-        workHoursStartField.setDisable(!wh);
-        workHoursEndField.setDisable(!wh);
+        workHoursEnabledCheckBox.setSelected(snap.workHoursEnabled());
+        workHoursStartField.setText(snap.workHoursStart());
+        workHoursEndField.setText(snap.workHoursEnd());
+        workHoursStartField.setDisable(!snap.workHoursEnabled());
+        workHoursEndField.setDisable(!snap.workHoursEnabled());
         applyWorkHoursToReminder();
     }
 
@@ -1258,7 +1300,7 @@ public class StatusMenuController {
         try (OutputStream out = new FileOutputStream(dest)) {
             AppPrefs.root().exportSubtree(out);
         } catch (Exception e) {
-            System.err.println("Export failed: " + e.getMessage());
+            LOG.log(Level.WARNING, "Settings export failed", e);
         }
     }
 
@@ -1275,7 +1317,7 @@ public class StatusMenuController {
         try (InputStream in = new FileInputStream(src)) {
             Preferences.importPreferences(in);
         } catch (Exception e) {
-            System.err.println("Import failed: " + e.getMessage());
+            LOG.log(Level.WARNING, "Settings import failed", e);
             return;
         }
         // Reload UI to reflect imported data

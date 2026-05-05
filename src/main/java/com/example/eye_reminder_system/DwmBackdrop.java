@@ -11,6 +11,7 @@ import com.sun.jna.win32.W32APIOptions;
 import javafx.stage.Stage;
 
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 /**
@@ -67,12 +68,17 @@ final class DwmBackdrop {
     /**
      * Applies the Mica backdrop (Win11 22H2+) to the given stage.
      * Must be called after {@code stage.show()} on the JavaFX Application Thread.
+     *
+     * <p>
+     * BUG-04 fix: uses {@code EnumWindows} filtered by title <em>and</em>
+     * current PID so that two windows sharing the same title (e.g. the status
+     * menu and the About dialog) are always resolved to the correct HWND.
      */
     static void apply(Stage stage) {
         if (!isAvailable())
             return;
         try {
-            HWND hwnd = User32.INSTANCE.FindWindowEx(null, null, null, stage.getTitle());
+            HWND hwnd = findHwndForStage(stage);
             if (hwnd == null) {
                 LOG.warning("DwmBackdrop: could not find HWND for '" + stage.getTitle() + "'");
                 return;
@@ -100,6 +106,55 @@ final class DwmBackdrop {
         } catch (Throwable e) {
             LOG.warning("DwmBackdrop.apply failed: " + e.getMessage());
         }
+    }
+
+    /**
+     * Finds the HWND for the given stage by enumerating all top-level windows and
+     * matching on both window title and current process ID.
+     *
+     * <p>
+     * This is more reliable than {@code FindWindowEx(null, null, null, title)}
+     * because two windows in the same JVM can share the same title; filtering by
+     * PID eliminates collisions with other applications and, in principle, narrows
+     * the search to windows owned by this process.
+     *
+     * <p>
+     * Note: because a single process can have multiple windows with the same
+     * title (e.g. the status menu and the About dialog), this method returns the
+     * <em>first</em> visible top-level HWND that matches. Callers should therefore
+     * ensure that VisionGuard stage titles are unique within the application (the
+     * About dialog uses a distinct title constant for this reason).
+     */
+    private static HWND findHwndForStage(Stage stage) {
+        String title = stage.getTitle();
+        if (title == null)
+            return null;
+
+        int currentPid = (int) ProcessHandle.current().pid();
+        AtomicReference<HWND> found = new AtomicReference<>();
+
+        User32.INSTANCE.EnumWindows((hwnd, data) -> {
+            if (found.get() != null)
+                return false; // stop once found
+
+            // Filter by PID
+            IntByReference pidRef = new IntByReference();
+            User32.INSTANCE.GetWindowThreadProcessId(hwnd, pidRef);
+            if (pidRef.getValue() != currentPid)
+                return true;
+
+            // Filter by title
+            char[] buf = new char[512];
+            User32.INSTANCE.GetWindowText(hwnd, buf, buf.length);
+            String windowTitle = Native.toString(buf);
+            if (title.equals(windowTitle)) {
+                found.set(hwnd);
+                return false; // stop
+            }
+            return true; // continue
+        }, null);
+
+        return found.get();
     }
 
     /**

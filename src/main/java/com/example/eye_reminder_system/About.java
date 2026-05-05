@@ -9,11 +9,19 @@ import javafx.stage.Screen;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Objects;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class About {
 
+    private static final Logger LOG = Logger.getLogger(About.class.getName());
+
     private static final String FXML_PATH = "About.fxml";
-    private static final String WINDOW_TITLE = "VisionGuard - Protect Your Sight";
+    // BUG-04: title must be unique within the process so
+    // DwmBackdrop.findHwndForStage()
+    // can disambiguate it from the main status-menu window (which shares the old
+    // title).
+    private static final String WINDOW_TITLE = "VisionGuard — About";
     private static final String ICON_PATH = "/icon-16.png";
     private static final double WINDOW_WIDTH = 620;
     private static final double WINDOW_HEIGHT = 400;
@@ -60,8 +68,7 @@ public class About {
             positionWindowBottomRight();
 
         } catch (IOException e) {
-            System.err.println("Error initializing the About window: " + e.getMessage());
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Error initializing the About window", e);
         }
     }
 

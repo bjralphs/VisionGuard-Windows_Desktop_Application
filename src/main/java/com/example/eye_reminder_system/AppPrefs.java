@@ -1,5 +1,6 @@
 package com.example.eye_reminder_system;
 
+import java.util.logging.Logger;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
@@ -63,17 +64,6 @@ public final class AppPrefs {
      * "Movie Mode", "Custom".
      */
     static final String KEY_ACTIVE_PRESET = "activePreset";
-    /**
-     * Per-profile: custom-preset brightness (0–100); written only when
-     * {@code activePreset = "Custom"}.
-     */
-    static final String KEY_PRESET_CUSTOM_BRIGHTNESS = "presetCustomBrightness";
-    /**
-     * Per-profile: custom-preset warmth (0–100); written only when
-     * {@code activePreset = "Custom"}.
-     */
-    static final String KEY_PRESET_CUSTOM_WARMTH = "presetCustomWarmth";
-
     // ── v8.2 Smart-Disable keys (per-profile) ─────────────────────────────────
     /**
      * Per-profile: automatically pause the screen filter when any fullscreen
@@ -84,14 +74,6 @@ public final class AppPrefs {
     // ── Bedtime reminder keys (per-profile) ────────────────────────────
     static final String KEY_BEDTIME_ENABLED = "bedtimeEnabled";
     static final String KEY_BEDTIME_TIME = "bedtimeTime";
-
-    // ── Section collapse state keys (root-node, global) ───────────────
-    static final String KEY_SECTION_EYE_BREAK_OPEN = "sectionEyeBreakOpen";
-    static final String KEY_SECTION_STANDUP_OPEN = "sectionStandUpOpen";
-    static final String KEY_SECTION_BEDTIME_OPEN = "sectionBedtimeOpen";
-    static final String KEY_SECTION_SCREEN_DIMMER_OPEN = "sectionScreenDimmerOpen";
-    static final String KEY_SECTION_FOCUS_MODE_OPEN = "sectionFocusModeOpen";
-    static final String KEY_SECTION_PROFILES_OPEN = "sectionProfilesOpen";
 
     // ── Work hours gate keys (per-profile) ────────────────────────────────────
     static final String KEY_WORK_HOURS_ENABLED = "workHoursEnabled";
@@ -114,6 +96,8 @@ public final class AppPrefs {
      * name to 32 characters to keep tray menus readable.
      */
     static final int MAX_PROFILE_NAME_LENGTH = 32;
+
+    private static final Logger LOG = Logger.getLogger(AppPrefs.class.getName());
 
     private AppPrefs() {
     }
@@ -163,7 +147,8 @@ public final class AppPrefs {
         ROOT.put(KEY_ACTIVE_PROFILE, name);
         try {
             ROOT.flush();
-        } catch (BackingStoreException ignored) {
+        } catch (BackingStoreException e) {
+            LOG.warning("Could not persist active profile '" + name + "': " + e.getMessage());
         }
     }
 
@@ -196,7 +181,7 @@ public final class AppPrefs {
         try {
             profile(name).removeNode();
         } catch (BackingStoreException e) {
-            System.err.println("Could not delete profile '" + name + "': " + e.getMessage());
+            LOG.warning("Could not delete profile '" + name + "': " + e.getMessage());
         }
     }
 }

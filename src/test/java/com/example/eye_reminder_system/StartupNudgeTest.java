@@ -41,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@link StartupNudge#checkAndNotify}.
  */
 @Tag("reminder")
+@Tag("unit")
 class StartupNudgeTest {
 
     private static final LocalTime WORK_START = LocalTime.of(9, 0);

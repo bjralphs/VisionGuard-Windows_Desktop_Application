@@ -1,5 +1,6 @@
 package com.example.eye_reminder_system;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -7,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * Verifies that AppColors constants are non-null and match the palette hex
  * values documented in dark.css lines 7–8.
  */
+@Tag("ui")
+@Tag("unit")
 class AppColorsTest {
 
     private static void assertHex(javafx.scene.paint.Color color, String hex, String name) {

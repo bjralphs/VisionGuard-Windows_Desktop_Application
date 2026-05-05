@@ -35,10 +35,23 @@ final class AppShutdown {
     private static final AtomicBoolean cleanupDone = new AtomicBoolean(false);
 
     /**
-     * Overridable in unit tests to prevent an actual JVM exit.
-     * Production code must never modify this field.
+     * The function invoked at the very end of {@link #exit()} — normally
+     * {@code System.exit(0)}. Private to prevent accidental mutation from
+     * outside this class; tests override it via
+     * {@link #setExitFunctionForTesting(Runnable)}.
      */
-    static Runnable exitFn = () -> System.exit(0);
+    private static Runnable exitFn = () -> System.exit(0);
+
+    /**
+     * Replaces the exit function used at the end of {@link #exit()}.
+     * <strong>For unit tests only.</strong> Call
+     * {@link #resetForTest()} in {@code @AfterEach} to restore the default.
+     *
+     * @param fn the replacement function; must not be {@code null}
+     */
+    static void setExitFunctionForTesting(Runnable fn) {
+        exitFn = fn;
+    }
 
     /**
      * Registers a hook to be invoked (in registration order) during
@@ -58,7 +71,7 @@ final class AppShutdown {
      * <ol>
      * <li>Registered hooks (e.g., stop JavaFX Timelines)</li>
      * <li>Background services: Reminder, StandUpReminder, ScreenDimmer,
-     * GlobalHotkeyService, FocusSession</li>
+     * GlobalHotkeyService, FocusSession, BedtimeChecker</li>
      * <li>{@code WellnessLog.recordToday()} — persist today's stats</li>
      * <li>{@code Reminder.closeAnyOpenAlert()} — close any open fallback
      * dialog</li>
@@ -101,6 +114,10 @@ final class AppShutdown {
         if (fs != null)
             fs.stop();
 
+        // BedtimeChecker uses a daemon Timer; stop() is safe to call even when not
+        // started.
+        BedtimeChecker.stop();
+
         // 3. Persist today's wellness data before exiting
         WellnessLog.recordToday();
 
@@ -119,6 +136,6 @@ final class AppShutdown {
     static void resetForTest() {
         cleanupDone.set(false);
         hooks.clear();
-        exitFn = () -> System.exit(0);
+        exitFn = () -> System.exit(0); // restore default (same class — private access is valid)
     }
 }

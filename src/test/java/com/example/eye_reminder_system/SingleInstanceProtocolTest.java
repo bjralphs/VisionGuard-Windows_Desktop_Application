@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 import java.net.BindException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,6 +26,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * </ul>
  */
 @Tag("platform")
+@Tag("integration")
 class SingleInstanceProtocolTest {
 
     // ── SnoozeSignalHandler.isProtocolRegistered() ────────────────────────────
@@ -110,5 +114,50 @@ class SingleInstanceProtocolTest {
         assertDoesNotThrow(
                 () -> Logger.getLogger(EyeReminderApp.class.getName()),
                 "Logger.getLogger(EyeReminderApp.class.getName()) must not throw");
+    }
+
+    // ── Bring-to-front: notifyRunningInstance() ───────────────────────────────
+
+    @Test
+    void notifyRunningInstance_whenNoListenerRunning_doesNotThrow() {
+        // When nothing is listening on INSTANCE_PORT, notifyRunningInstance() must
+        // return normally without throwing — it logs a warning and moves on.
+        assumeTrue(isPortAvailable(EyeReminderApp.INSTANCE_PORT),
+                "Port " + EyeReminderApp.INSTANCE_PORT + " already in use — VisionGuard running? Skipping.");
+        assertDoesNotThrow(EyeReminderApp::notifyRunningInstance,
+                "notifyRunningInstance() must not throw even when no listener is active");
+    }
+
+    @Test
+    void notifyRunningInstance_sendsShowSignalToListener() throws Exception {
+        // Full round-trip: bind the lock socket, call notifyRunningInstance(),
+        // verify the server received signal byte = 1.
+        assumeTrue(isPortAvailable(EyeReminderApp.INSTANCE_PORT),
+                "Port " + EyeReminderApp.INSTANCE_PORT + " already in use — VisionGuard running? Skipping.");
+        try (ServerSocket srv = new ServerSocket(
+                EyeReminderApp.INSTANCE_PORT, 1, InetAddress.getLoopbackAddress())) {
+            srv.setReuseAddress(false);
+            srv.setSoTimeout(2_000); // prevent the accept from blocking the test runner forever
+
+            AtomicInteger received = new AtomicInteger(-1);
+            CountDownLatch latch = new CountDownLatch(1);
+            Thread acceptThread = new Thread(() -> {
+                try (java.net.Socket client = srv.accept()) {
+                    received.set(client.getInputStream().read());
+                    latch.countDown();
+                } catch (Exception ignored) {
+                    /* timeout or signal-not-sent path */
+                }
+            }, "test-acceptor");
+            acceptThread.setDaemon(true);
+            acceptThread.start();
+
+            EyeReminderApp.notifyRunningInstance();
+
+            assertTrue(latch.await(2, TimeUnit.SECONDS),
+                    "Server did not receive the bring-to-front signal within 2 s");
+            assertEquals(1, received.get(),
+                    "Show signal byte must be 1");
+        }
     }
 }

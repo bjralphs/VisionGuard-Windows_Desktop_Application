@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * scenarios.
  */
 @Tag("reminder")
+@Tag("unit")
 class ReminderCountdownTest {
 
     private Supplier<Boolean> savedLockSupplier;

@@ -2,6 +2,7 @@ package com.example.eye_reminder_system;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -13,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * The lock supplier and notify hook are injected so no real timer,
  * system tray, or JavaFX runtime is needed.
  */
+@Tag("reminder")
+@Tag("unit")
 class LockStretchTest {
 
     private Reminder reminder;

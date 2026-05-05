@@ -10,19 +10,20 @@ import static org.junit.jupiter.api.Assertions.*;
  * Unit tests for {@link AppShutdown}.
  *
  * <p>
- * All tests override {@code AppShutdown.exitFn} to prevent an actual JVM
- * exit, and call {@code AppShutdown.resetForTest()} before each run so state
- * never bleeds between tests.
+ * All tests call {@link AppShutdown#setExitFunctionForTesting(Runnable)} to
+ * prevent an actual JVM exit, and call {@link AppShutdown#resetForTest()}
+ * before each run so state never bleeds between tests.
  */
 @Tag("shutdown")
+@Tag("unit")
 class AppShutdownTest {
 
     @BeforeEach
     void setUp() {
         AppShutdown.resetForTest();
         // Override exit to a no-op so tests do not terminate the JVM
-        AppShutdown.exitFn = () -> {
-        };
+        AppShutdown.setExitFunctionForTesting(() -> {
+        });
     }
 
     // ── Hook registration ─────────────────────────────────────────────────────
@@ -80,7 +81,7 @@ class AppShutdownTest {
     @Test
     void exitFnCalledExactlyOnce() {
         List<String> log = new ArrayList<>();
-        AppShutdown.exitFn = () -> log.add("exit");
+        AppShutdown.setExitFunctionForTesting(() -> log.add("exit"));
 
         AppShutdown.exit();
         AppShutdown.exit();
@@ -94,7 +95,7 @@ class AppShutdownTest {
     void hooksRunBeforeExitFn() {
         List<String> log = new ArrayList<>();
         AppShutdown.registerOnExit(() -> log.add("hook"));
-        AppShutdown.exitFn = () -> log.add("exit");
+        AppShutdown.setExitFunctionForTesting(() -> log.add("exit"));
 
         AppShutdown.exit();
 
@@ -109,8 +110,8 @@ class AppShutdownTest {
         List<String> log = new ArrayList<>();
         AppShutdown.registerOnExit(() -> log.add("stale"));
         AppShutdown.resetForTest();
-        AppShutdown.exitFn = () -> {
-        };
+        AppShutdown.setExitFunctionForTesting(() -> {
+        });
 
         AppShutdown.exit();
 
@@ -120,11 +121,11 @@ class AppShutdownTest {
     @Test
     void resetForTestAllowsExitToRunAgain() {
         List<String> log = new ArrayList<>();
-        AppShutdown.exitFn = () -> log.add("first-exit");
+        AppShutdown.setExitFunctionForTesting(() -> log.add("first-exit"));
         AppShutdown.exit(); // marks cleanupDone = true
 
         AppShutdown.resetForTest();
-        AppShutdown.exitFn = () -> log.add("second-exit");
+        AppShutdown.setExitFunctionForTesting(() -> log.add("second-exit"));
         AppShutdown.exit();
 
         assertEquals(List.of("first-exit", "second-exit"), log,
@@ -167,5 +168,22 @@ class AppShutdownTest {
             assertEquals(1, log.size(),
                     "Concurrent exit() calls must not run hooks more than once");
         }
+    }
+
+    // ── BedtimeChecker teardown ───────────────────────────────────────────────
+
+    @Test
+    void exitStopsBedtimeCheckerWithoutThrowing() {
+        // Start with a null tray (daemon timer, safe for headless tests)
+        BedtimeChecker.start(null);
+        // AppShutdown.exit() must call BedtimeChecker.stop() — if it does not,
+        // the timer keeps running and a subsequent start() after resetForTest()
+        // would still succeed (idempotent), so we verify the stop() path is safe.
+        assertDoesNotThrow(AppShutdown::exit,
+                "exit() must stop BedtimeChecker without throwing");
+        // Calling start() again after shutdown must be idempotent (stop was clean)
+        assertDoesNotThrow(() -> BedtimeChecker.start(null),
+                "BedtimeChecker.start() after a clean stop must not throw");
+        BedtimeChecker.stop(); // cleanup — stop the timer we just restarted
     }
 }

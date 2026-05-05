@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("reminder")
+@Tag("unit")
 class ReminderAlertTest {
 
     // ── G-4: WindowsPlatformServices isDarkMode timed cache ───────────────────

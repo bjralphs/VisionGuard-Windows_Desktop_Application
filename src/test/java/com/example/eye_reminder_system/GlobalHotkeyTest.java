@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("prefs")
+@Tag("unit")
 class GlobalHotkeyTest {
 
     // ── AppPrefs key constant ─────────────────────────────────────────────────
@@ -42,6 +43,12 @@ class GlobalHotkeyTest {
 
     @AfterEach
     void cleanupTestProfile() {
+        // Clean up keys written to the active profile by applyAdjustment()
+        java.util.prefs.Preferences activeProf = AppPrefs.profile(AppPrefs.activeProfileName());
+        activeProf.remove(AppPrefs.KEY_DIMMER_BRIGHTNESS);
+        activeProf.remove(AppPrefs.KEY_DIMMER_WARMTH);
+        activeProf.remove(AppPrefs.KEY_DIMMER_ENABLED);
+        activeProf.remove(AppPrefs.KEY_ACTIVE_PRESET);
         try {
             AppPrefs.deleteProfile(TEST_PROFILE);
         } catch (Exception ignored) {
@@ -187,5 +194,60 @@ class GlobalHotkeyTest {
         GlobalHotkeyService.applyAdjustment(999, d);
         assertEquals(70, d.getBrightness(), "Unknown ID must not change brightness");
         assertEquals(30, d.getWarmth(), "Unknown ID must not change warmth");
+    }
+
+    // ── J-GAP-03 regression: applyAdjustment must persist KEY_ACTIVE_PRESET ──
+
+    /**
+     * Regression test for J-GAP-03.
+     *
+     * <p>
+     * Before the fix, {@link GlobalHotkeyService#applyAdjustment} wrote
+     * brightness, warmth and enabled to prefs but did NOT write
+     * {@link AppPrefs#KEY_ACTIVE_PRESET}. After a hotkey brightness/warmth
+     * adjustment the panel would show the stale built-in preset name on the
+     * next restart instead of "Custom".
+     */
+    @Test
+    void brightnessHotkey_persistsActivePresetAsCustom() {
+        java.util.prefs.Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
+        prof.put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.NIGHT.getName());
+
+        ScreenDimmer d = new ScreenDimmer();
+        d.setBrightness(60);
+        GlobalHotkeyService.applyAdjustment(GlobalHotkeyService.HK_BRIGHTNESS_UP, d);
+
+        assertEquals(ScreenFilterPreset.CUSTOM.getName(),
+                prof.get(AppPrefs.KEY_ACTIVE_PRESET, "unknown"),
+                "HK_BRIGHTNESS_UP must persist KEY_ACTIVE_PRESET as 'Custom' (J-GAP-03)");
+    }
+
+    @Test
+    void warmthHotkey_persistsActivePresetAsCustom() {
+        java.util.prefs.Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
+        prof.put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.EVENING.getName());
+
+        ScreenDimmer d = new ScreenDimmer();
+        d.setWarmth(40);
+        GlobalHotkeyService.applyAdjustment(GlobalHotkeyService.HK_WARMTH_DOWN, d);
+
+        assertEquals(ScreenFilterPreset.CUSTOM.getName(),
+                prof.get(AppPrefs.KEY_ACTIVE_PRESET, "unknown"),
+                "HK_WARMTH_DOWN must persist KEY_ACTIVE_PRESET as 'Custom' (J-GAP-03)");
+    }
+
+    @Test
+    void toggleHotkey_doesNotChangeActivePreset() {
+        java.util.prefs.Preferences prof = AppPrefs.profile(AppPrefs.activeProfileName());
+        prof.put(AppPrefs.KEY_ACTIVE_PRESET, ScreenFilterPreset.NIGHT.getName());
+
+        ScreenDimmer d = new ScreenDimmer();
+        d.setEnabled(true);
+        GlobalHotkeyService.applyAdjustment(GlobalHotkeyService.HK_TOGGLE, d);
+
+        // Toggle only flips enabled — must NOT reset the preset name to "Custom"
+        assertEquals(ScreenFilterPreset.NIGHT.getName(),
+                prof.get(AppPrefs.KEY_ACTIVE_PRESET, "unknown"),
+                "HK_TOGGLE must NOT change KEY_ACTIVE_PRESET (J-GAP-03)");
     }
 }

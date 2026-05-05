@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * pure geometry/matching), and TODO-90 (ScreenDimmer pause-source stack).
  */
 @Tag("dimmer")
+@Tag("unit")
 class AppExemptionTest {
 
     private static final String TEST_ROOT_PATH = "vg-app-exemption-test";

@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * called from {@code EyeReminderApp.start()}.
  */
 @Tag("startup")
+@Tag("integration")
 class PerformanceTest {
 
     /**

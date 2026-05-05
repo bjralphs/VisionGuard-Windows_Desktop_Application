@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("dimmer")
+@Tag("unit")
 class ScreenDimmerSpeedSelectorTest {
 
     // ── ScreenDimmer step-count accessor tests ────────────────────────────────

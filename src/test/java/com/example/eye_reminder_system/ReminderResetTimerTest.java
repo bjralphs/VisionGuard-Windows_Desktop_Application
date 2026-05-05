@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@code userIntervalMs} to 20 min, the second cycle would fire early.
  */
 @Tag("reminder")
+@Tag("unit")
 class ReminderResetTimerTest {
 
     private Reminder reminder;

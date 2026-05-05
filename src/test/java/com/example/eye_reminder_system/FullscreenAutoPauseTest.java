@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * guards are never tripped.
  */
 @Tag("dimmer")
+@Tag("unit")
 @DisplayName("Fullscreen Auto-Pause – v8.2 polling integration")
 class FullscreenAutoPauseTest {
 

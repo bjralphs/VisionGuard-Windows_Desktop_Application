@@ -8,8 +8,12 @@ import javafx.scene.text.Text;
 import javafx.stage.Stage;
 import java.awt.*;
 import java.net.URI;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class AboutController {
+
+    private static final Logger LOG = Logger.getLogger(AboutController.class.getName());
 
     @FXML
     private Hyperlink githubLink;
@@ -29,8 +33,7 @@ public class AboutController {
                 Desktop.getDesktop().browse(new URI(githubLink.getEllipsisString()));
             }
         } catch (Exception e) {
-            System.err.println("Error opening the GitHub link in browser: " + e.getMessage());
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Error opening the GitHub link in browser", e);
         }
     }
 

@@ -7,12 +7,16 @@ import javafx.stage.Stage;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Objects;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Singleton JavaFX window that displays the 7-day wellness history table.
  * Follows the same pattern as {@link StatusMenu} and {@link About}.
  */
 public class HistoryWindow {
+
+    private static final Logger LOG = Logger.getLogger(HistoryWindow.class.getName());
 
     private static final String FXML_PATH = "History.fxml";
     private static final String WINDOW_TITLE = "VisionGuard \u2014 Wellness History";
@@ -65,8 +69,7 @@ public class HistoryWindow {
             });
 
         } catch (IOException e) {
-            System.err.println("Error initializing the History window: " + e.getMessage());
-            e.printStackTrace();
+            LOG.log(Level.WARNING, "Error initializing the History window", e);
         }
     }
 

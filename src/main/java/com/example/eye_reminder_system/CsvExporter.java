@@ -20,17 +20,28 @@ public final class CsvExporter {
 
     /**
      * Serialises the given records to a CSV string with a header row.
-     * Column order: Date, Eye Breaks, Stand-Ups, Focus Blocks.
+     *
+     * <p>
+     * Column order:
+     * {@code Date, Eye Breaks, Natural Breaks, Lock Breaks, Manual Breaks, Stand-Ups, Focus Blocks}.
+     * The three break-quality columns ({@code Natural Breaks}, {@code Lock Breaks},
+     * {@code Manual Breaks}) were added in v10.8 to match the {@link DayRecord}
+     * fields introduced in TODO-96. Records created before v10.8 will have all
+     * three set to {@code 0}.
      *
      * @param days list of {@link DayRecord} objects (any order)
-     * @return well-formed CSV content including trailing newline on last row
+     * @return well-formed RFC 4180 CSV content including a trailing newline on the
+     *         last row
      */
     public static String toCsv(List<DayRecord> days) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Date,Eye Breaks,Stand-Ups,Focus Blocks\n");
+        sb.append("Date,Eye Breaks,Natural Breaks,Lock Breaks,Manual Breaks,Stand-Ups,Focus Blocks\n");
         for (DayRecord day : days) {
             sb.append(csvEscape(day.getDate())).append(',')
                     .append(day.getEyeBreaks()).append(',')
+                    .append(day.getNaturalBreaks()).append(',')
+                    .append(day.getLockBreaks()).append(',')
+                    .append(day.getManualBreaks()).append(',')
                     .append(day.getStandUps()).append(',')
                     .append(day.getFocusBlocks()).append('\n');
         }

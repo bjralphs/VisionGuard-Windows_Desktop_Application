@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * restored to their defaults in {@code @BeforeEach} / {@code @AfterEach}.
  */
 @Tag("platform")
+@Tag("unit")
 class ScreenLockDetectorTest {
 
     @BeforeEach
@@ -129,10 +130,10 @@ class ScreenLockDetectorTest {
         ScreenLockDetector.resetCache();
 
         StandUpReminder reminder = new StandUpReminder();
-        int countBefore = StandUpReminder.getCount();
+        int countBefore = reminder.getCount();
         reminder.fire(); // guarded by isLocked() — must return early
 
-        assertEquals(countBefore, StandUpReminder.getCount(),
+        assertEquals(countBefore, reminder.getCount(),
                 "Stand-up count must not increment while the screen is locked");
     }
 }

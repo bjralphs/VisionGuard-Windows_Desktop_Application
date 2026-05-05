@@ -44,10 +44,10 @@ public final class FocusSession {
     private volatile State currentState = State.IDLE;
     private volatile int remainingSeconds = 0;
 
-    // ── Daily block counter (static — shared across instance restarts) ─────────
-
-    private static volatile int blocksCompleted = 0;
-    private static volatile String blocksDate = "";
+    // ── Daily block counter (instance — each instance owns its own count so that
+    // production's singleton usage is correct and tests get isolated state)
+    private volatile int blocksCompleted = 0;
+    private volatile String blocksDate = "";
 
     // ── Scheduler ─────────────────────────────────────────────────────────────
 
@@ -132,17 +132,17 @@ public final class FocusSession {
 
     // ── Daily block counter ───────────────────────────────────────────────────
 
-    public static int getBlocksCompleted() {
+    public int getBlocksCompleted() {
         return blocksCompleted;
     }
 
-    public static void setBlocksCompleted(int count, String date) {
+    public void setBlocksCompleted(int count, String date) {
         blocksCompleted = count;
         blocksDate = date;
     }
 
     /** Resets the daily counter if the stored date differs from today. */
-    public static void resetCountIfNewDay() {
+    public void resetCountIfNewDay() {
         String today = LocalDate.now().toString();
         if (!today.equals(blocksDate)) {
             blocksCompleted = 0;

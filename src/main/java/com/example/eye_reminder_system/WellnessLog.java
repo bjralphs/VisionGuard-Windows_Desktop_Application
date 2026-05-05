@@ -66,17 +66,26 @@ public final class WellnessLog {
      * history window so today's partial stats are always current.
      */
     public static void recordToday() {
-        // Reset daily counters if midnight has passed before reading
+        // Reset daily counters if midnight has passed before reading.
+        // All counter methods are now instance methods — always call through
+        // the application singletons so tests are not affected by stale static state.
         Reminder reminder = EyeReminderApp.getReminder();
         if (reminder != null)
             reminder.resetCountIfNewDay();
-        StandUpReminder.resetCountIfNewDay();
-        FocusSession.resetCountIfNewDay();
+
+        StandUpReminder su = EyeReminderApp.getStandUpReminder();
+        if (su != null)
+            su.resetCountIfNewDay();
+
+        FocusSession fs = EyeReminderApp.getFocusSession();
+        if (fs != null)
+            fs.resetCountIfNewDay();
+
         recordDay(
                 LocalDate.now().toString(),
                 reminder != null ? reminder.getCount() : 0,
-                StandUpReminder.getCount(),
-                FocusSession.getBlocksCompleted(),
+                su != null ? su.getCount() : 0,
+                fs != null ? fs.getBlocksCompleted() : 0,
                 reminder != null ? reminder.getNaturalBreakCount() : 0,
                 reminder != null ? reminder.getLockBreakCount() : 0,
                 reminder != null ? reminder.getManualBreakCount() : 0);
@@ -156,5 +165,49 @@ public final class WellnessLog {
             }
         }
         return result; // exactly n elements, oldest first
+    }
+
+    /**
+     * Returns one {@link DayRecord} per calendar day from {@code from} to
+     * {@code to} (inclusive), ordered oldest-first. Days that have no stored
+     * data are represented by a record with all-zero counts.
+     *
+     * @param from first date of the range (inclusive)
+     * @param to   last date of the range (inclusive); must be ≥ {@code from}
+     * @return list of {@code (to − from + 1)} entries, oldest first; empty list
+     *         when {@code from} is after {@code to}
+     */
+    public static List<DayRecord> loadDateRangeWithZeros(LocalDate from, LocalDate to) {
+        if (from == null || to == null || from.isAfter(to)) {
+            return new ArrayList<>();
+        }
+        Preferences historyRoot = AppPrefs.root().node(HISTORY_NODE);
+        String[] storedDates;
+        try {
+            storedDates = historyRoot.childrenNames();
+        } catch (BackingStoreException e) {
+            storedDates = new String[0];
+        }
+        List<String> stored = Arrays.asList(storedDates);
+        List<DayRecord> result = new ArrayList<>();
+        LocalDate cursor = from;
+        while (!cursor.isAfter(to)) {
+            String date = cursor.toString();
+            if (stored.contains(date)) {
+                Preferences node = historyRoot.node(date);
+                result.add(new DayRecord(
+                        date,
+                        node.getInt(KEY_EYE_BREAKS, 0),
+                        node.getInt(KEY_STAND_UPS, 0),
+                        node.getInt(KEY_FOCUS_BLOCKS, 0),
+                        node.getInt(KEY_NATURAL_BREAKS, 0),
+                        node.getInt(KEY_LOCK_BREAKS, 0),
+                        node.getInt(KEY_MANUAL_BREAKS, 0)));
+            } else {
+                result.add(new DayRecord(date, 0, 0, 0));
+            }
+            cursor = cursor.plusDays(1);
+        }
+        return result;
     }
 }

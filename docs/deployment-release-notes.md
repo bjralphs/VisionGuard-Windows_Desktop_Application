@@ -10,6 +10,424 @@
 
 ---
 
+### v10.15 — Phase K: Crash Recovery, History Charts, JSON Export (May 5, 2026)
+
+**Type**: New features (K-04/K-05/K-06); no production API breaks  
+**Tests**: 768 passing (0 failures, 4 skipped) — +20 tests
+
+#### K-04: PowerShell launcher loop (`scripts/launch-visionguard.ps1`)
+
+New standalone script that wraps `VisionGuard.exe` in a restart loop. A **non-zero exit code** (crash or JVM abort) triggers a configurable delay (default 5 s) then restarts the executable. A **zero exit code** (user clicked Quit) cleanly breaks the loop. Accepts `-ExePath` and `-RestartDelaySec` parameters; validates the executable exists before launching.
+
+**Files changed**: `scripts/launch-visionguard.ps1` (new)  
+**Production code changed**: none  
+**Tests added**: none (script-only, no Java test surface)
+
+#### K-05: History Charts with Date-Range Selector
+
+**`WellnessLog`** — added `loadDateRangeWithZeros(LocalDate from, LocalDate to)`: returns exactly `(to − from + 1)` `DayRecord`s oldest-first, with zero-filled records for days not in the prefs store. Null guards and from-after-to guard return an empty list.
+
+**`HistoryController`** — rewritten chart section:
+- **Date-range selector**: `ChoiceBox<String>` with presets "7 Days" (default) / "30 Days" / "Custom". "Custom" reveals two `DatePicker` fields (from / to); the pickers are hidden and unmanaged otherwise.
+- **4 new chart rows** (replace old 3-row sparklines):
+  - *Break Compliance* — bar per day coloured **green** if eyeBreaks ≥ goal, **red** otherwise. Goal is derived from active profile's break interval via `StatusMenuPresenter.computeBreaksGoal()`.
+  - *Eye Breaks* — total eye-break count per day, solid cyan bars.
+  - *Missed Breaks* — `max(0, goal − actual)` per day, red bars.
+  - *Current Streak* — text label (colour: green ≥ 7 d, amber ≥ 3 d, muted otherwise).
+  - *Break Quality* — existing stacked natural/lock/manual bar (renamed from "Eye Breaks sparkline").
+
+**`History.fxml`** — added `ChoiceBox`, `HBox#customRangeBox`, two `DatePicker`s; added "Export JSON" button; `prefWidth` widened from 520 → 560, `prefHeight` from 575 → 660 to accommodate new controls.
+
+**Files changed**: `WellnessLog.java`, `HistoryController.java`, `History.fxml`, `WellnessLogTest.java` (+8 tests)  
+**Tests added**: `WellnessLogTest` — 8 tests for `loadDateRangeWithZeros`
+
+#### K-06: JSON Export (`JsonExporter`)
+
+New `JsonExporter` utility class (same design pattern as `CsvExporter`): `toJson(List<DayRecord>)` produces a flat JSON array with one object per day; `toFile(List<DayRecord>, File)` writes it. The `jsonEscape()` helper handles all RFC 8259 control characters (backslash, double-quote, `\b`, `\f`, `\n`, `\r`, `\t`, and `\uXXXX` for code points < 0x20). No external JSON library required.
+
+The History window now has an **"Export JSON"** button alongside "Export CSV". Both export from the same `currentDays` list (last 30 days).
+
+**Files changed**: `JsonExporter.java` (new), `HistoryController.java`, `History.fxml`  
+**Tests added**: `JsonExporterTest` (new — 12 tests, `@Tag("unit") @Tag("startup")`)
+
+---
+
+### v10.14 — Phase L: Test Coverage Closure (May 5, 2026)
+
+**Type**: Test-only (no production code changed)  
+**Tests**: 748 passing (0 failures, 4 skipped) — +9 tests
+
+#### L-01: `TodaySummaryDataTest` — constructor contract for `TodaySummaryData`
+
+New test class `TodaySummaryDataTest` (9 tests, `@Tag("startup") @Tag("unit")`) closes the last unaddressed coverage gap for a production class with testable headless logic.
+
+**`TodaySummaryData`** is the immutable snapshot record passed from `ActivityTracker` / `StatusMenuController` to `TodaySummaryWidget`. Its key correctness guarantee is a **defensive array copy** of `hourlyActivity` and a **null guard** that produces a 24-element zero array instead of propagating `null`.
+
+Tests added:
+- `constructor_storesBreaksCompletedAndGoal` — scalar fields stored as-is
+- `constructor_storesStandupsCompletedAndGoal`
+- `constructor_storesFocusMinutesToday`
+- `constructor_storesNextBreakMs_positive` — positive `nextBreakMs` stored unchanged
+- `constructor_storesNextBreakMs_negative` — negative value (overdue) stored unchanged
+- `constructor_nullHourlyActivity_producesZeroArray` — null → 24 zeros, no NPE
+- `constructor_hourlyActivity_isDefensivelyCopied` — source mutation after construction doesn't affect stored state
+- `constructor_hourlyActivity_hasExactly24Elements` — length invariant
+- `constructor_hourlyActivity_valuesPreserved` — spot checks hours 0, 12, 23
+
+**Files changed**: `src/test/java/…/TodaySummaryDataTest.java` (new — 9 tests)  
+**Production files changed**: none
+
+---
+
+### v10.13 — Phase J: Shutdown Hardening, Preset Persistence, Exemption Staleness (May 5, 2026)
+
+**Type**: Bug fixes + refactor (no user-visible behavior change for correct setups; fixes preset-name regression on restart)  
+**Tests**: 739 passing (0 failures, 4 skipped) — +7 tests
+
+#### J-01: `BedtimeChecker` stopped in ordered shutdown (`AppShutdown.java`)
+
+`AppShutdown.exit()` now calls `BedtimeChecker.stop()` after `focusSession.stop()` and before `WellnessLog.recordToday()`. The `BedtimeChecker` uses a daemon `java.util.Timer`; not stopping it was architecturally inconsistent with the v10.0 ordered-teardown design. The `stop()` call is `synchronized` and safe to invoke even when not started.
+
+- **New test**: `AppShutdownTest.exitStopsBedtimeCheckerWithoutThrowing` (10 → 11 tests in class).
+
+#### J-02: `StatusMenuController.initialize()` now reads prefs via adapter (`StatusMenuController.java`)
+
+`initialize()` previously read ~22 profile-level prefs keys directly via `AppPrefs.profile(AppPrefs.activeProfileName()).get*()`. It now uses:
+```java
+StatusMenuPrefsAdapter.ProfileSnapshot snap = StatusMenuPrefsAdapter.loadProfile(activeName);
+```
+All 22 reads replaced with `snap.*()` accessors. This eliminates the dual-path gap between first-open and profile-switch reads — default-value changes in the adapter now apply consistently at both times.
+
+#### J-03: Tray quick-adjust items persist `KEY_ACTIVE_PRESET` (`EyeReminderApp.java`)
+
+The four tray quick-adjust items (Warmer, Cooler, Brighter, Dimmer) now write `AppPrefs.KEY_ACTIVE_PRESET = "Custom"` to prefs in addition to the warmth/brightness value. Previously, a user who used the tray to adjust warmth or brightness would see a stale preset name (e.g., "Night") in the status panel on next restart instead of "Custom".
+
+- **New test**: `ScreenFilterPresetTest.quickAdjust_persistsActivePresetAsCustom` (21 → 22 tests in class).
+
+#### J-04: `GlobalHotkeyService.applyAdjustment()` persists `KEY_ACTIVE_PRESET` (`GlobalHotkeyService.java`)
+
+Same root cause as J-03 for the global hotkey path. `applyAdjustment()` now writes `KEY_ACTIVE_PRESET = "Custom"` for brightness and warmth hotkey IDs (`HK_BRIGHTNESS_UP/DOWN`, `HK_WARMTH_UP/DOWN`). The toggle hotkey (`HK_TOGGLE`) deliberately does NOT change the preset name.
+
+- **New tests** (+3): `GlobalHotkeyTest.brightnessHotkey_persistsActivePresetAsCustom`, `warmthHotkey_persistsActivePresetAsCustom`, `toggleHotkey_doesNotChangeActivePreset` (17 → 20 tests in class).
+
+#### J-05: Exemption list staleness fix (`EyeReminderApp.java`, `StatusMenuController.java`)
+
+**Problem**: Three `AppExemptionList` instances all backed by the same prefs node — one in `start()`, one in `createTrayIcon()` (`aelForTray`), one in `StatusMenuController`. When the user added an app via the tray menu, `aelForTray` was updated and the backing store was written, but the panel's `ListView` was stale until restart.
+
+**Fix**: Added `public static void refreshExemptionListFromPrefs()` to `StatusMenuController`. It calls `refreshExemptionList()` on the live instance (if any). `EyeReminderApp.rebuildAppExemptTrayMenu()` now calls this via `Platform.runLater()` at the end of each rebuild. `AppExemptionList.getAll()` reads from the backing store on every call (no in-memory cache), so the panel instance correctly reflects tray-side mutations.
+
+- **New tests** (+2): `AppExemptionListTest.twoInstances_sameNode_mutationsVisibleAcrossInstances`, `twoInstances_sameNode_removeByOneVisibleToOther` (13 → 15 tests in class).
+
+#### J-06: Consolidated profile reads in `EyeReminderApp.start()` (`EyeReminderApp.java`)
+
+Three redundant `AppPrefs.profile(AppPrefs.activeProfileName())` calls (`dimProf`, `focProf`, `hkProf`) were eliminated — all replaced with the single existing `prof` variable. No behavior change; purely cosmetic.
+
+---
+
+### v10.12 — DarkMode Test Coverage + Second-Launch Bring-to-Front (I-02 / I-06) (May 5, 2026)
+
+**Type**: Feature (I-06) + test coverage (I-02)  
+**Tests**: 732 passing (0 failures, 4 skipped at baseline; 2 new port-guarded tests added) — +4 tests
+
+#### I-02: `DarkModeDetectorTest` (V5-GAP-04)
+
+New test class `DarkModeDetectorTest` (2 tests, `@Tag("unit") @Tag("platform")`):
+
+- `isDarkMode_doesNotThrow` — verifies `DarkModeDetector.isDarkMode()` returns without throwing on any Windows registry state.
+- `isDarkMode_returnsConsistentResultOnRepeatedCalls` — verifies two back-to-back calls return the same value (caching contract).
+
+Closes gap V5-GAP-04 (no test existed for the `DarkModeDetector` facade before this release).
+
+#### I-06: Second-launch bring-to-front
+
+When a second VisionGuard process is launched while one is already running, the new
+instance now signals the running instance to bring its status window to the front
+instead of silently exiting.
+
+**Server side (running instance)**:
+
+`EyeReminderApp.startBringToFrontListener()` (new private static method) — starts a
+daemon thread `vg-instance-listener` immediately after `start()` completes. The thread
+loops on `instanceLock.accept()` (the same `ServerSocket` that guards single-instance).
+When a connection arrives with signal byte `1`, it calls
+`Platform.runLater(() -> StatusMenu.getInstance().show())`. The thread exits cleanly
+when the socket is closed on shutdown (`SocketException`).
+
+**Client side (second instance)**:
+
+`EyeReminderApp.notifyRunningInstance()` (new package-private static method) — opens a
+`Socket` to loopback:INSTANCE_PORT with a 500 ms connect timeout, writes byte `1`,
+and closes. On any failure (running instance shutting down, timeout), the failure is
+logged at INFO and the method returns normally. Called from `main()` in the
+`BindException` catch block before `System.exit(0)`.
+
+**Tests added to `SingleInstanceProtocolTest`** (both guarded with
+`assumeTrue(isPortAvailable(INSTANCE_PORT))`):
+
+- `notifyRunningInstance_whenNoListenerRunning_doesNotThrow` — verifies no exception is thrown when the port is free (connect refused path).
+- `notifyRunningInstance_sendsShowSignalToListener` — binds a real `ServerSocket`, calls `notifyRunningInstance()`, verifies received byte equals `1` within 2 s.
+
+---
+
+### v10.11 — Adapter Completion + Hardening (H-01 / H-02 / H-03) (May 5, 2026)
+
+**Type**: Refactor (no behavior change) + doc update  
+**Tests**: 728 passing (0 failures, 4 skipped) — +3 tests
+
+#### H-01: `applyProfileToUI()` migrated to adapter load path
+
+`StatusMenuController.applyProfileToUI(String name)` previously read all profile
+settings via 20+ direct `AppPrefs.profile(name).get*()` calls. It now delegates to
+`StatusMenuPrefsAdapter.loadProfile(name)`, which returns an immutable `ProfileSnapshot`
+record with all 26 fields already clamped.
+
+- **Before**: `Preferences prof = AppPrefs.profile(name); boolean silent = prof.getBoolean(KEY_SILENT, false); …`
+- **After**: `ProfileSnapshot snap = StatusMenuPrefsAdapter.loadProfile(name); … snap.silent() …`
+
+Zero direct `AppPrefs.profile()` calls remain in `applyProfileToUI()`.
+
+A **null guard** was added at the top of `applyProfileToUI()`:
+```java
+if (EyeReminderApp.getReminder() == null) return;
+```
+This prevents an NPE if the method is somehow invoked during early initialization before `start()` completes.
+
+#### H-02: `saveActiveProfile()` migrated to adapter save path
+
+`StatusMenuController.saveActiveProfile()` previously wrote 11 preference key-value
+pairs directly (`prof.putBoolean(KEY_SILENT, …)`, etc.). It now delegates to the three
+adapter methods that were already available:
+
+- `StatusMenuPrefsAdapter.saveEyeBreak(profileName, silent, interval, count, date, soundPath)`
+- `StatusMenuPrefsAdapter.saveStandUp(profileName, enabled, interval, count, date, soundPath)`
+- `StatusMenuPrefsAdapter.saveWorkHours(profileName, enabled, start, end)`
+
+`saveDimmerPrefs()`, `saveBedtimePrefs()`, and `saveFocusPrefs()` already delegated to
+the adapter (C-01); `saveActiveProfile()` now completes the full delegation.
+
+#### H-03: Doc corrections + `loadSavedInterval()` visibility
+
+- `docs/PRD.md` §3.4: N-BUG-03, N-BUG-04, N-BUG-05, N-BUG-06 marked ✅ Resolved (G-01 confirmed in source). V5-BUG-01/02/03 added and marked resolved.
+- `StatusMenuController.loadSavedInterval()`: visibility changed from package-private (`static`) to `public static`, consistent with the other public-facing headless-safe static methods.
+
+#### New tests in `StatusMenuPrefsAdapterTest` (+3)
+
+Three new direct-prefs round-trip tests validate the H-01 `applyProfileToUI()` adapter read path independently of the `save*()` methods:
+- `loadProfile_customWorkHoursStart_roundTrip` — writes `KEY_WORK_HOURS_START` directly; asserts `snap.workHoursStart()` returns it
+- `loadProfile_customSilentFlag_roundTrip` — writes `KEY_SILENT` directly; asserts `snap.silent()`
+- `loadProfile_customActivePreset_roundTrip` — writes `KEY_ACTIVE_PRESET = "Night"`; asserts `snap.activePreset()`
+
+#### Upgrade Notes
+
+No API or behavior change. The `java.util.prefs.Preferences` import remains in `StatusMenuController` (used in `initialize()` and the XML import handler).
+
+---
+
+### v10.10 — AppShutdown Encapsulation (D-01) (May 4, 2026)
+
+**Type**: Refactor (encapsulation only — no behavior change)  
+**Tests**: 737 passing (0 failures, 4 skipped) — count unchanged
+
+#### `AppShutdown.exitFn` encapsulated (D-01 / TD-05)
+
+The mutable package-private field `static Runnable exitFn` has been made `private`. A new explicit package-private accessor `setExitFunctionForTesting(Runnable fn)` replaces direct field mutation in tests.
+
+| Before | After |
+|--------|-------|
+| `AppShutdown.exitFn = () -> {}` (direct field access) | `AppShutdown.setExitFunctionForTesting(() -> {})` |
+| Field was `package-private` — any class in the package could mutate it | Field is `private` — mutation only via the named test accessor |
+
+`AppShutdown.resetForTest()` continues to restore `exitFn` to the default `System.exit(0)` lambda (it accesses the field from within the same class, so private is valid).
+
+#### Production impact
+
+None. `exitFn` is never accessed outside `AppShutdown.java` in production code. All shutdown paths (`EyeReminderApp`, `StatusMenuController`) call `AppShutdown.exit()`, which was unchanged.
+
+#### Upgrade Notes
+
+`AppShutdownTest` updated to use `setExitFunctionForTesting()`. No production configuration or API change.
+
+---
+
+### v10.9 — StatusMenuPrefsAdapter Extraction (C-01 / C-02) (May 4, 2026)
+
+**Type**: Refactor / Test  
+**Tests**: 737 passing (0 failures, 4 skipped) — up from 705 (+32 tests, +1 new class)
+
+#### New Class: `StatusMenuPrefsAdapter` (C-01)
+
+Extracted all preference I/O from `StatusMenuController` into a new package-private pure-Java class `StatusMenuPrefsAdapter`. No JavaFX classes are imported; all methods are static.
+
+**API surface:**
+
+| Method | Description |
+|--------|-------------|
+| `loadProfile(String name)` | Returns `ProfileSnapshot` record with all 25 profile-level fields (clamped ranges) |
+| `loadRoot()` | Returns `RootSnapshot` record with 3 root-level fields |
+| `saveEyeBreak(...)` | Persists silent, interval, count, countDate, soundPath (removes key when path empty) |
+| `saveStandUp(...)` | Persists enabled, interval, count, countDate, sound (removes key when path empty) |
+| `saveWorkHours(...)` | Persists enabled, start, end (skips empty strings) |
+| `saveDimmer(...)` | Persists all 10 dimmer fields |
+| `saveBedtime(...)` | Persists enabled + time (skips empty time) |
+| `saveFocus(...)` | Persists work/break minutes, blocks count, blocks date |
+| `saveStartup(bool)` | Root-level startup flag |
+| `saveAutoUpdate(bool)` | Root-level auto-update flag |
+| `saveActiveSection(str)` | Root-level navigation section |
+
+`StatusMenuController.saveDimmerPrefs()`, `saveFocusPrefs()`, and `saveBedtimePrefs()` now delegate to the adapter, reducing the controller's direct `Preferences` call count. At the time of this release, `saveActiveProfile()` and `applyProfileToUI()` still used direct `Preferences` calls — completed in v10.11 (H-01 / H-02).
+
+#### New Test Class: `StatusMenuPrefsAdapterTest` (C-02)
+
+32 tests at v10.9 (expanded to 35 in v10.11 — see H-01 above); covering:
+- `loadProfile()` defaults for every field type (boolean, int, String)
+- Interval and stand-up interval clamping (below min, above max)
+- Save round-trips for all 6 section groups
+- Conditional-write semantics: empty soundPath removes key; empty start/end/time skips write
+- Root-level save/restore for `saveStartup()`, `saveAutoUpdate()`, `saveActiveSection()`
+
+#### Upgrade Notes
+
+No configuration or behavior change. The refactor is internal to the controller. All existing preference keys and default values are identical.
+
+---
+
+**Type**: Bug fix / Test / Cleanup  
+**Tests**: 705 passing (0 failures, 4 skipped) — up from 641 (+64 tests, +4 new classes, all 47 classes tagged)
+
+#### Bug Fix: `CsvExporter` Missing Break-Quality Columns (N-BUG-01)
+
+`CsvExporter.toCsv()` was exporting only 4 columns (`Date, Eye Breaks, Stand-Ups, Focus Blocks`), silently dropping the three break-quality columns (`naturalBreaks`, `lockBreaks`, `manualBreaks`) that were added to `DayRecord` in v10.1.
+
+**Fixed**: header is now `Date, Eye Breaks, Natural Breaks, Lock Breaks, Manual Breaks, Stand-Ups, Focus Blocks` (7 columns). Column order for the original 4 fields is preserved for backward-compat; the three new columns are inserted between `Eye Breaks` and `Stand-Ups`.
+
+**Files changed**: `CsvExporter.java`  
+**Tests added**: 8 new assertions in `WellnessTrendsTest` — 7-column header, per-row break-quality data, column-count assertion, and newline-in-date RFC 4180 escaping.
+
+#### Cleanup: `AppPrefs` Exception Handling Standardized
+
+`AppPrefs.deleteProfile()` used `System.err.println` to report `BackingStoreException`; `setActiveProfile()` swallowed the exception silently. Both now use `java.util.logging.Logger.warning(...)` consistent with the rest of the codebase (`BedtimeChecker`, `GlobalHotkeyService`).
+
+`AppExemptionList.saveAll()` had the same `System.err.println` pattern — also converted to `Logger.warning(...)`.
+
+**Files changed**: `AppPrefs.java`, `AppExemptionList.java`  
+**Tests added**: 4 behavioral contract tests in `AppPrefsTest` — `setActiveProfile()` does not throw, round-trip fidelity, `listProfiles()` never returns empty, `deleteProfile()` on non-existent profile is no-op.
+
+#### Cleanup: Stale TODO Reference Numbers Removed
+
+Inline `(TODO-83)`, `(TODO-88)` references in `EyeReminderApp.java` field Javadoc and inline comments referred to completed work items. Removed. `(TODO-82)` was already absent.
+
+**Files changed**: `EyeReminderApp.java`
+
+#### New Test Class: `AppExemptionListTest` (B-01)
+
+First isolated unit test for `AppExemptionList`. Previous coverage was only through `ScreenDimmer` integration paths.
+
+17 tests covering: empty list, add/contains (with case-insensitive normalisation), duplicate add no-op, insertion-order preservation, remove (from any position, case-insensitive), 20-entry FIFO cap, and persistence round-trip.
+
+**Files added**: `AppExemptionListTest.java`
+
+#### Expanded Tests: `SnoozeSignalPathTest` (B-02)
+
+Added 16 tests for `SnoozeSignalHandler.pollSnoozeMins(File)` covering: absent file → 0, valid range [1, 120], URI-like content extraction, whitespace handling, out-of-range values → default 5, empty/alphabetic/special-char content → default 5, sentinel deleted after read, second poll → 0.
+
+#### New Injectable Suppliers + Tests: `FocusAssistDetector` / `FocusAssistDetectorTest` (B-03)
+
+`FocusAssistDetector` now exposes package-private `dndSupplier` and `focusAssistSupplier` (`BooleanSupplier`) static fields and a `resetCache()` method — the same injection pattern used by `ScreenLockDetector.lockQuerySupplier`.
+
+`FocusAssistDetectorTest` expanded with 9 new tests: Win11 DND branch active/inactive, Win10 Focus Assist branch active, short-circuit when DND is true (FA supplier not called), TTL cache prevents duplicate calls, `resetCache()` forces re-query. Existing G-1 through G-4 tests retained.
+
+**Files changed**: `FocusAssistDetector.java`, `FocusAssistDetectorTest.java`
+
+#### New Test Class: `ToggleSwitchModelTest` (B-04)
+
+15 tests for `ToggleSwitchModel`: initial state (`selected=false`, `text=""`), `setSelected(true/false)`, idempotency, property listener notification, `setText` round-trip, `setText(null)` forwarded to underlying property, two-instance independence.
+
+**Files added**: `ToggleSwitchModelTest.java`
+
+#### Expanded Tests: `UpdateCheckerTest` (B-05)
+
+Added 6 tests for two-component vs three-component version string comparison: `1.0` == `1.0.0`, `1.1` > `1.0.0`, `1.0` < `1.1.0`, single-component `2` == `2.0.0`, `3` > `2.9.9`.
+
+#### Upgrade Notes
+
+No configuration migration required. CSV exports from earlier versions will have fewer columns; the new exports are additive. All preference keys are unchanged.
+
+#### Test Infrastructure: Tag Taxonomy (C-03)
+
+All 47 test classes now carry two `@Tag` annotations — a domain tag (e.g. `reminder`, `wellness`, `platform`) and an integration-tier tag (`unit` or `integration`).
+
+**Fast path enabled**: `mvn test -Dgroups="unit"` runs 670 tests in ~5 s, skipping the 3 integration classes that bind OS resources (`ReliabilityTest`, `SingleInstanceProtocolTest`, `PerformanceTest`). CI continues to run `mvn verify` for the full 705-test suite.
+
+**Integration tests** (`@Tag("integration")`):
+- `ReliabilityTest` — `ServerSocket` port 47247 binding + registry writes
+- `SingleInstanceProtocolTest` — `ServerSocket` port 47247 binding
+- `PerformanceTest` — jlink image / installer artifact filesystem checks
+
+Three files that previously had no domain `@Tag` received one: `AppColorsTest` → `ui`, `BreakQualityTest` → `wellness`, `LockStretchTest` → `reminder`.
+
+---
+
+### v10.7 — StatusMenuPresenter Extraction + BUG-02/BUG-04 Fixes (May 4, 2026)
+
+**Type**: Bug fix / Refactor / Test  
+**Tests**: 641 passing (0 failures, 4 skipped)
+
+#### New Class: `StatusMenuPresenter` (P4-T1 / P4-T2)
+
+Extracted seven pure-computation methods from `StatusMenuController` into a new package-private class `StatusMenuPresenter`. All methods are stateless, have zero JavaFX or JNA dependencies, and are safely callable from any thread.
+
+**Extracted / added methods:**
+
+| Method | Description |
+|--------|-------------|
+| `formatTime(long millis)` | Formats ms duration → human-readable string |
+| `computeBreaksGoal(int breakIntervalMin)` | Daily eye-break goal (8-hour workday) |
+| `computeStandUpGoal(boolean enabled, int intervalMin)` | Daily stand-up goal, 0 if disabled |
+| `computeFocusMinutes(int blocks, int workMin, int remainSec, State)` | Focus-session minutes incl. partial block credit |
+| `labelToSteps(String label)` | Transition-speed label → ScreenDimmer step count |
+| `stepsToLabel(int steps)` | ScreenDimmer step count → display label |
+| `clamp(int v, int min, int max)` | Clamped integer |
+
+`StatusMenuController` retains its existing public API (e.g. `formatTime()`) as thin one-line delegates, so `EyeReminderApp` and `StatusMenuControllerTest` callers are unaffected.
+
+Added `StatusMenuPresenterTest.java` with **52 tests** covering every method, all edge cases (zero/negative inputs, round-trips, boundary values), and the `WORKDAY_MINUTES = 480` constant.
+
+#### Bug Fix: StandUpReminder + FocusSession Static Counters (BUG-02 / BUG-11 / P3-T2)
+
+`StandUpReminder.standUpCount` was `static int` (data race: written by Timer thread, read by FX and shutdown threads with no synchronization). `FocusSession.blocksCompleted` was `static volatile` (volatile prevents torn reads but allows cross-instance contamination — each test sees every other test's counter state).
+
+Both fields are now `volatile` instance fields. All callers updated:
+
+- `WellnessLog.recordToday()` calls through `EyeReminderApp.getStandUpReminder()` and `EyeReminderApp.getFocusSession()` with null-guards.
+- `EyeReminderApp.start()` calls `focusSession.setBlocksCompleted(...)` and `focusSession.resetCountIfNewDay()` through the local instance.
+- `StatusMenuController` — 9 call sites updated to use singleton getters.
+- All test files updated: `FocusSessionTest`, `FocusSessionStateMachineTest`, `FocusSessionSchedulerTest`, `DefectClosureTest`, `ScreenLockDetectorTest`, `StandUpReminderTest`.
+
+Added two BUG-02 regression tests to `StandUpReminderTest`: instance-isolation via reflection, and `resetCountIfNewDay()` per-instance isolation.
+
+#### Bug Fix: DwmBackdrop HWND Lookup (BUG-04 / P5-T4)
+
+`DwmBackdrop.apply()` previously used `FindWindowEx(null, null, null, title)` to locate the native window handle. This matches the first top-level window with that title across the entire desktop, meaning another application (or a VisionGuard window with the same title) could receive the Mica backdrop instead.
+
+Fixed by replacing `FindWindowEx` with `EnumWindows` filtered by **current process ID + window title**. A new `findHwndForStage(Stage)` private helper performs the enumeration. Added `AtomicReference` import; removed unused `BOOL`/`HANDLE` imports.
+
+`About.java` window title changed from `"VisionGuard - Protect Your Sight"` (collision with the status-menu window) to `"VisionGuard — About"` so the two windows are unambiguously distinguishable.
+
+#### Upgrade Notes
+
+No configuration migration required. All changes are runtime state or presentation logic. No prefs keys were added, removed, or renamed.
+
+---
+
+### v10.6 — BUG-01 Fix: Instance-Scoped Break Counters (May 3, 2026)
+
+**Type**: Bug fix / Refactor  
+**Tests**: 589 passing (0 failures, 4 skipped)
+
+> **Note**: The original v10.5 release notes below are preserved for historical continuity. This entry was renumbered v10.6 after v10.7 was retroactively inserted to cover the BUG-02/BUG-11/BUG-04 fixes that were applied in the same session.
+
+---
+
 ### v10.5 — BUG-01 Fix: Instance-Scoped Break Counters (May 3, 2026)
 
 **Type**: Bug fix / Refactor  

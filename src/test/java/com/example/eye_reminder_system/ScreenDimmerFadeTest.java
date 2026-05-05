@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("dimmer")
+@Tag("unit")
 class ScreenDimmerFadeTest {
 
     // ── TODO-53: fade step-count contract ────────────────────────────────────

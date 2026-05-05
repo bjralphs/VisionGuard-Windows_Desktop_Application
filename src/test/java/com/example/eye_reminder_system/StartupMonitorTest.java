@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@link WellnessLog#loadRecentDaysWithZeros}.
  */
 @Tag("startup")
+@Tag("unit")
 class StartupMonitorTest {
 
     // ── StartupTimer.warnIfSlow ───────────────────────────────────────────────

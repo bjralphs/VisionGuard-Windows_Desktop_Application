@@ -5,8 +5,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.time.LocalDate;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -23,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ul>
  */
 @Tag("focus")
+@Tag("unit")
 class FocusSessionSchedulerTest {
 
     // ── Setup / teardown ──────────────────────────────────────────────────────
@@ -32,7 +31,7 @@ class FocusSessionSchedulerTest {
     void resetLockSupplierAndCounter() {
         ScreenLockDetector.lockQuerySupplier = ScreenLockDetector::queryLocked;
         ScreenLockDetector.resetCache();
-        FocusSession.setBlocksCompleted(0, LocalDate.now().toString());
+        // blocksCompleted is now an instance field — no global state to reset.
     }
 
     // ── FocusSession.stop() — headless (no prior start) ───────────────────────

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("reminder")
+@Tag("unit")
 class StandUpReminderTest {
 
     @BeforeEach
@@ -75,13 +76,13 @@ class StandUpReminderTest {
 
     @Test
     void getCount_isNonNegative() {
-        assertTrue(StandUpReminder.getCount() >= 0,
+        assertTrue(new StandUpReminder().getCount() >= 0,
                 "Stand-up count must never be negative");
     }
 
     @Test
     void resetCountIfNewDay_doesNotThrow() {
-        assertDoesNotThrow(StandUpReminder::resetCountIfNewDay);
+        assertDoesNotThrow(() -> new StandUpReminder().resetCountIfNewDay());
     }
 
     @Test
@@ -91,11 +92,50 @@ class StandUpReminderTest {
         ScreenLockDetector.lockQuerySupplier = () -> true;
         ScreenLockDetector.resetCache();
 
-        int before = StandUpReminder.getCount();
-        new StandUpReminder().fire();
-        int after = StandUpReminder.getCount();
+        StandUpReminder r = new StandUpReminder();
+        int before = r.getCount();
+        r.fire();
+        int after = r.getCount();
 
         assertEquals(before, after,
                 "fire() must not increment the count when the screen is locked");
+    }
+
+    // ── BUG-02 regression: per-instance isolation (counters are no longer static)
+    // ──────
+
+    @Test
+    void getCount_twoInstances_areIndependent() {
+        // BUG-02 regression guard: standUpCount is now an instance field, not static.
+        // Directly manipulate r1's counter via reflection (same pattern as
+        // defaultInterval_is60min) so we avoid calling fire() which requires
+        // the JavaFX toolkit in the non-locked path.
+        StandUpReminder r1 = new StandUpReminder();
+        StandUpReminder r2 = new StandUpReminder();
+
+        try {
+            var f = StandUpReminder.class.getDeclaredField("standUpCount");
+            f.setAccessible(true);
+            f.setInt(r1, 5); // prime r1's counter to 5
+        } catch (ReflectiveOperationException e) {
+            fail("Could not set standUpCount via reflection: " + e.getMessage());
+        }
+
+        assertEquals(5, r1.getCount(),
+                "BUG-02 regression: r1.getCount() must reflect its own instance counter");
+        assertEquals(0, r2.getCount(),
+                "BUG-02 regression: r2.getCount() must be 0 \u2014 unaffected by r1's counter");
+    }
+
+    @Test
+    void resetCountIfNewDay_perInstance_doesNotAffectOtherInstances() {
+        StandUpReminder r1 = new StandUpReminder();
+        StandUpReminder r2 = new StandUpReminder();
+
+        // Both start with today's date; calling resetCountIfNewDay on r1 is a no-op
+        // for today (date matches). Verify r2 is still independent.
+        r1.resetCountIfNewDay();
+        assertEquals(0, r1.getCount(), "resetCountIfNewDay no-op for today: count stays 0");
+        assertEquals(0, r2.getCount(), "r2 count unaffected by r1.resetCountIfNewDay()");
     }
 }
